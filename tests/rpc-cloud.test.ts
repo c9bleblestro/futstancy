@@ -87,3 +87,19 @@ test('consent, identity, encrypted storage, publication, renewal, stop, revoke; 
     assert.equal((await rpcStatus(env,uid)).connected,false);
   }finally{globalThis.fetch=prior;}
 });
+
+test('advanced fields preserve legacy payload and allow uploaded assets only on own origin',()=>{
+  const origin='https://example.com',image=origin+'/rpc/assets/0123456789abcdef01234567-12345678-1234-1234-1234-123456789012';
+  const a=activityPayload(app,{...draft,image,smallImage:image,largeText:'Principal',smallText:'Ícone',largeUrl:'https://example.org',detailsUrl:'https://example.org/text',button1:'Visitar',button1Url:'https://example.org',button2:'Site',button2Url:'https://example.net',display:'details',timer:'progress',duration:60,partyCurrent:2,partyMax:4},100000,origin);
+  assert.deepEqual(a.assets,{large_image:image,large_text:'Principal',large_url:'https://example.org',small_image:image,small_text:'Ícone'});
+  assert.deepEqual(a.buttons,['Visitar','Site']);
+  assert.deepEqual(a.metadata,{button_urls:['https://example.org','https://example.net']});
+  assert.deepEqual(a.timestamps,{start:100000,end:3700000});
+  assert.deepEqual(a.party,{size:[2,4]});
+  assert.equal(a.status_display_type,2);
+  assert.throws(()=>activityPayload(app,{...draft,image},100000,'https://other.example'));
+  assert.throws(()=>activityPayload(app,{...draft,button1:'Invalid'},100000));
+  assert.throws(()=>activityPayload(app,{...draft,button1:'Invalid',button1Url:'javascript:alert(1)'},100000));
+  assert.throws(()=>activityPayload(app,{...draft,timer:'countdown'},100000));
+  assert.throws(()=>activityPayload(app,{...draft,partyCurrent:4,partyMax:2},100000));
+});
