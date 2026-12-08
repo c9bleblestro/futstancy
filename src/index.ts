@@ -1,3 +1,4 @@
+import { rpcCallback, renewRpc } from './rpc-cloud.ts';
 import { COMMANDS, COMMAND_VERSION } from './commands.ts';
 import { handleInteraction } from './handler.ts';
 import { shouldDeferInteraction, completeDeferredInteraction, reportDeferredFailure } from './deferred.ts';
@@ -63,6 +64,7 @@ const landing = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><
 export default {
   async fetch(request: Request, env: Env, ctx: WorkerCtx): Promise<Response> {
     const url = new URL(request.url);
+    if(url.pathname==='/rpc/callback')return rpcCallback(request,env);
     if(url.pathname==='/prefix/execute')return handleTextPrefixRequest(request,env);
     if (request.method === 'GET' && url.pathname === '/art/status') {
       return jsonResponse({ status: 'ready', version: '5.9.4', routes: ['player.png', 'collection.png', 'market.png', 'team.png', 'pack.png', 'score.png', 'banner.png','squad.png','profile.png','market-banner.png'] });
@@ -79,7 +81,7 @@ export default {
       return new Response(landing, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60', 'X-Content-Type-Options': 'nosniff' } });
     }
     if (request.method === 'GET' && url.pathname === '/health') {
-      return jsonResponse({ name: 'Futstancy', worker: 'online', version: '5.9.4', interactionEndpoint: '/interactions' });
+      return jsonResponse({ name: 'Futstancy', worker: 'online', version: '5.9.6-rpc-cloud', interactionEndpoint: '/interactions' });
     }
     if (request.method !== 'POST' || url.pathname !== '/interactions') {
       return new Response('Not Found', { status: 404 });
@@ -118,5 +120,6 @@ export default {
   async scheduled(_event: unknown, env: Env, ctx: WorkerCtx): Promise<void> {
     // Executa em serverless e só registra novamente quando a versão muda.
     ctx.waitUntil(ensureCommands(env));
+    ctx.waitUntil(renewRpc(env).catch(()=>console.warn('[RPC] Cron indisponível.')));
   },
 };
