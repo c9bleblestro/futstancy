@@ -58,7 +58,15 @@ class ApiError extends Error{
   constructor(status:number,retry:number,oauthCode=''){super('Discord HTTP '+status);this.status=status;this.retry=retry;this.oauthCode=oauthCode;}
 }
 async function request<T>(path:string,init:RequestInit):Promise<T>{
-  const r=await fetch(API+path,{...init,redirect:'error',signal:AbortSignal.timeout(8000)});
+  // Older Workers compatibility dates reject redirect:"error" before sending HTTP.
+  // Manual mode is supported and never forwards the credentials to a redirect target.
+  let r:Response;
+  try{r=await fetch(API+path,{...init,redirect:'manual',signal:AbortSignal.timeout(15000)});}
+  catch(e){
+    const name=e instanceof Error?e.name:'';
+    throw new ApiError(0,120,name==='TimeoutError'||name==='AbortError'?'timeout':'connection_error');
+  }
+  if(r.status>=300&&r.status<400)throw new ApiError(r.status,120,'unexpected_redirect');
   if(!r.ok){
     let oauthCode='';
     if(path==='/oauth2/token'){
@@ -148,7 +156,7 @@ export async function rpcCallback(req:Request,env:Env):Promise<Response>{
     });
     return page(200,'Conta vinculada. Volte ao Discord, abra /rpc ou clique em Atualizar. Nenhuma atividade foi publicada automaticamente.');
   }catch(e){
-    const http=e instanceof ApiError?' (HTTP '+e.status+(e.oauthCode?' / '+e.oauthCode:'')+')':'';
+    const http=e instanceof ApiError?(e.status?' (HTTP '+e.status+(e.oauthCode?' / '+e.oauthCode:'')+')':' ('+(e.oauthCode==='timeout'?'Tempo de conexão excedido':'Falha na conexão do Worker')+')'):'';
     const messages:Record<string,string>={
       state:'Falha ao validar o estado no banco de dados.',
       lock:'Outra operação está em andamento ou o banco de dados não respondeu.',
