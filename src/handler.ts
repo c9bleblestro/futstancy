@@ -1,3 +1,4 @@
+import { handleRpcStudio } from './rpc-studio.ts';
 import { getPlayer, PLAYERS } from './catalog.ts';
 import {squadPanel,squadCandidates,squadDetail} from './squad-ui.ts';
 import {profilePanel} from './profile-ui.ts';
@@ -207,6 +208,7 @@ async function dispatchInteraction(i: Interaction, env: Env): Promise<object> {
   if(i.type===2&&isAdminSyncName(i.data?.name))return handleAdminSync(i,env);
   const uid = actorId(i);
   if (!uid) return message('Não consegui identificar seu usuário do Discord.', true);
+  if ((i.type===2&&i.data?.name==='rpc')||([3,5].includes(i.type)&&(i.data?.custom_id??'').startsWith('rpcstudio:'))) return handleRpcStudio(i,env,uid);
 
   if(i.type===5 && (i.data?.custom_id??'').startsWith('colprice:')){
     const [,owner,cardId,tier,pageRaw]=(i.data?.custom_id??'').split(':');
