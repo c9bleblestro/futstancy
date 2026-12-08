@@ -15,6 +15,13 @@ export interface Env {
   DISCORD_APPLICATION_ID?: string;
   DISCORD_BOT_TOKEN?: string;
   PREFIX_GATEWAY_SECRET?: string;
+  RPC_ENABLED?: string;
+  RPC_CLIENT_ID?: string;
+  RPC_CLIENT_SECRET?: string;
+  RPC_REDIRECT_URI?: string;
+  RPC_ENCRYPTION_KEY?: string;
+  RPC_TEST_USERS?: string;
+  RPC_SCOPE?: string;
 }
 export interface Option {
   name: string;

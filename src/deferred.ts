@@ -11,7 +11,7 @@ const navigation=/^(?:art|col|colview|colfilter|colslot|mkt|mktowner|pack|auto|b
 export function shouldDeferInteraction(i:Interaction,env:Env):boolean {
   const app=i.application_id??env.DISCORD_APPLICATION_ID;
   return i.type===3 && !!i.token && !!app && /^\d{15,22}$/.test(app) &&
-    navigation.test(i.data?.custom_id??'');
+    (navigation.test(i.data?.custom_id??'')||/^rpcstudio:\d{17,20}:(?:connect|publish|stop|unlink|refresh|clock|type|confirm|cancel)$/.test(i.data?.custom_id??''));
 }
 
 function webhookUrl(i:Interaction,env:Env):string {
