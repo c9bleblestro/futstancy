@@ -2,7 +2,7 @@ import type { Env } from './types.ts';
 const API='https://discord.com/api/v10';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const prefix='rpc_cloud:';
-const scope='identify sdk.social_layer_presence';
+const scope='openid identify sdk.social_layer_presence';
 const tmap:Record<string,number>={playing:0,listening:2,watching:3,competing:5};
 export type RpcDraft={name:string;details:string;state:string;image:string;type:string;clock:boolean};
 type Conf={id:string;secret:string;redirect:string;key:string;users:Set<string>;scope:string};
@@ -98,7 +98,21 @@ function page(status:number,message:string){return new Response(message,{status,
 export async function rpcCallback(req:Request,env:Env):Promise<Response>{
   const c=conf(env);if(!c||req.method!=='GET')return page(404,'RPC indisponível.');
   const url=new URL(req.url),nonce=url.searchParams.get('state'),code=url.searchParams.get('code');
-  if(!nonce||!/^[A-Za-z0-9_-]{43}$/.test(nonce)||!code||code.length>1024)return page(400,'Autorização inválida ou cancelada. Abra /rpc novamente.');
+  const error=url.searchParams.get('error');
+  if(error){
+    const messages:Record<string,string>={
+      invalid_scope:'O Discord recusou as permissões solicitadas. Verifique se o Discord Social SDK está habilitado para o GAMESTANCY.',
+      access_denied:'O Discord não concedeu a autorização. Confira se a conta pode testar o aplicativo e se o Social SDK está habilitado.',
+      unauthorized_client:'O aplicativo não está autorizado a utilizar esta integração OAuth. Confira o Social SDK no Developer Portal.',
+      invalid_request:'O Discord rejeitou a solicitação OAuth. Confira as configurações da aplicação.',
+      server_error:'O Discord apresentou um erro temporário.',
+      temporarily_unavailable:'A autorização do Discord está temporariamente indisponível.'
+    };
+    return page(400,'RPC — '+(Object.hasOwn(messages,error)?messages[error]:'O Discord retornou um erro de autorização não reconhecido.')+' Abra /rpc para tentar novamente.');
+  }
+  if(!nonce)return page(400,'RPC — O retorno do Discord não trouxe o identificador de segurança (state). Gere um novo link pelo /rpc.');
+  if(!/^[A-Za-z0-9_-]{43}$/.test(nonce))return page(400,'RPC — Identificador de segurança inválido. Gere um novo link pelo /rpc.');
+  if(!code||code.length>1024)return page(400,'RPC — O retorno do Discord não trouxe um código de autorização válido. Gere um novo link pelo /rpc.');
   try{
     const digest=await hash(nonce);
     const consumed=await env.DB.prepare('DELETE FROM bot_settings WHERE key=? RETURNING value').bind(prefix+'state:'+digest).first<{value:string}>();
