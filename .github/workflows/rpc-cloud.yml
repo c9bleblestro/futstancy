@@ -1,0 +1,18 @@
+name: RPC cloud validation
+on:
+  pull_request:
+    paths: ['src/rpc-*.ts','src/index.ts','src/types.ts','src/deferred.ts','tests/rpc-cloud.test.ts','.github/workflows/rpc-cloud.yml']
+  push:
+    branches: [main]
+    paths: ['src/rpc-*.ts','tests/rpc-cloud.test.ts']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test tests/rpc-cloud.test.ts
