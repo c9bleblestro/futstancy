@@ -227,7 +227,7 @@ async function stop(env:Env,c:Conf,uid:string,row:RecordData){
   delete t.session;delete t.sessionExpires;row.sealed=await seal(c,uid,t);delete row.error;
   await put(env,account(uid),row);
 }
-export async function rpcControl(env:Env,uid:string,op:'publish'|'stop'|'unlink',draft:RpcDraft):Promise<string>{
+export async function rpcControl(env:Env,uid:string,op:'publish'|'stop'|'unlink',draft:RpcDraft,resetClock=false):Promise<string>{
   const c=conf(env);if(!c?.users.has(uid))throw Error('Beta não configurado para esta conta.');
   return locked(env,uid,async()=>{
     const row=await get<RecordData>(env,account(uid));
@@ -237,7 +237,7 @@ export async function rpcControl(env:Env,uid:string,op:'publish'|'stop'|'unlink'
         activityPayload(c.id,draft,Date.now(),assetOrigin(env));
         const old=row.activity;
         const changedTimer=old?.timer!==draft.timer||old?.offset!==draft.offset||old?.duration!==draft.duration||old?.startAt!==draft.startAt||old?.clock!==draft.clock;
-        row.activity=draft;row.started=row.active&&!changedTimer?row.started:Date.now();
+        row.activity=draft;row.started=row.active&&!changedTimer&&!resetClock?row.started:Date.now();
         await publish(env,c,uid,row);
         return 'Discord aceitou a sessão. Confira seu perfil.';
       }
