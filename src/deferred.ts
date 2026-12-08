@@ -10,8 +10,10 @@ const navigation=/^(?:art|col|colview|colfilter|colslot|mkt|mktowner|pack|auto|b
 
 export function shouldDeferInteraction(i:Interaction,env:Env):boolean {
   const app=i.application_id??env.DISCORD_APPLICATION_ID;
-  return i.type===3 && !!i.token && !!app && /^\d{15,22}$/.test(app) &&
-    (navigation.test(i.data?.custom_id??'')||/^rpcstudio:\d{17,20}:(?:connect|publish|stop|unlink|refresh|clock|type|confirm|cancel)$/.test(i.data?.custom_id??''));
+  const id=i.data?.custom_id??'';
+  const eligible=i.type===3&&(navigation.test(id)||/^rpcstudio:\d{17,20}:(?:connect|publish|stop|unlink|refresh|clock|type|confirm|cancel|page|display|timer|clearlarge|clearsmall|resetclock)$/.test(id))
+    ||i.type===5&&/^rpcstudio:\d{17,20}:(?:large|small)_submit$/.test(id);
+  return eligible && !!i.token && !!app && /^\d{15,22}$/.test(app);
 }
 
 function webhookUrl(i:Interaction,env:Env):string {
@@ -56,7 +58,7 @@ export async function reportDeferredFailure(i:Interaction,env:Env,fetcher:FetchF
   await callDiscord(fetcher,webhookUrl(i,env),'POST',{
     flags:V2|64,
     components:buildComponents('⚠️ Falha ao atualizar',
-      'Não consegui atualizar o painel. Tente novamente com **/fut time**.'),
+      i.data?.custom_id?.startsWith('rpcstudio:')?'Não consegui atualizar o painel. Abra **/rpc** novamente.':'Não consegui atualizar o painel. Tente novamente com **/fut time**.'),
     allowed_mentions:{parse:[]},
   });
 }
