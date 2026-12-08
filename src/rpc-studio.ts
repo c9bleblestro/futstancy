@@ -37,8 +37,7 @@ function panelPage(uid:string,d:RpcDraft,status:RpcStatus,page:Page='home',updat
   const content:object[]=[
     text('## GAMESTANCY · RPC Studio\n-# PERSONALIZE SUA ATIVIDADE NO DISCORD'),
     text('**'+(status.connected?'Conta vinculada':status.available?'Conta não vinculada':'Beta indisponível')+'**  ·  '+(status.active?'RPC em renovação':'RPC não confirmado como ativo')),
-    separator(),preview,
-    ...(page==='home'&&media.length?[{type:12,items:media.map(url=>({media:{url}}))}]:[]),
+    separator(),...(page==='home'&&media.length?[{type:9,components:[preview],accessory:{type:11,media:{url:media[0]}}}]:[preview]),
     separator(),
     stringSelect(custom(uid,'page'),'Abrir categoria',selected(page,sections)),
   ];
@@ -61,7 +60,7 @@ function panelPage(uid:string,d:RpcDraft,status:RpcStatus,page:Page='home',updat
     content.push(text('**Cronômetro e grupo**\n-# Selecione o modo e ajuste o tempo ou a data.'),
       stringSelect(custom(uid,'timer'),'Modo de tempo',selected(timer,timers)),
       text('-# Duração: '+(d.duration??0)+' min · Tempo já decorrido: '+(d.offset??0)+' min'+(d.startAt?' · Desde <t:'+Math.floor(d.startAt/1000)+':D>':'')),
-      ...rows([edit('Ajustar tempo','time'),edit('Tamanho do grupo','party'),edit('Reiniciar relógio','resetclock')]));
+      ...rows([edit('Ajustar tempo','time'),edit('Tamanho do grupo','party'),edit('Reiniciar relógio','resetclock',2,!status.active)]));
   }
   content.push(separator(),text('-# '+(notice?safe(notice):status.error?safe(status.error):'Alterações salvas no modelo. Publique para aplicar ao perfil.')));
   if(authorization)content.push({type:1,components:[{type:2,style:5,label:'Autorizar no Discord',url:authorization}]});
@@ -86,7 +85,7 @@ export function rpcModal(uid:string,d:RpcDraft,kind:string){
     imageText:{title:'Detalhes das imagens',components:[f('largeText','Texto da imagem grande',d.largeText??'','Opcional'),f('smallText','Texto da imagem pequena',d.smallText??'','Opcional'),f('largeUrl','Link da imagem grande',d.largeUrl??'','https://...',256),f('smallUrl','Link da imagem pequena',d.smallUrl??'','https://...',256)]},
     buttons:{title:'Botões do Rich Presence',components:[f('button1','Título do botão 1',d.button1??'','Ex.: Meu servidor',32),f('button1Url','Link do botão 1',d.button1Url??'','https://...',256),f('button2','Título do botão 2',d.button2??'','Ex.: Meu perfil',32),f('button2Url','Link do botão 2',d.button2Url??'','https://...',256)]},
     textlinks:{title:'Links nas linhas de texto',components:[f('detailsUrl','Link da primeira linha',d.detailsUrl??'','https://...',256),f('stateUrl','Link da segunda linha',d.stateUrl??'','https://...',256)]},
-    time:{title:'Personalizar o cronômetro',components:[f('offset','Minutos já decorridos',d.offset?String(d.offset):'','Ex.: 120',7),f('duration','Duração em minutos',d.duration?String(d.duration):'','Ex.: 60',6),f('date','Data inicial (DD/MM/AAAA)',dateValue(d.startAt).split('-').reverse().join('/'),'Ex.: 06/06/2026',10)]},
+    time:{title:'Personalizar o cronômetro',components:[f('offset','Minutos já decorridos',d.offset?String(d.offset):'','Ex.: 120',7),f('duration','Duração em minutos',d.duration?String(d.duration):'','Ex.: 60',6),f('date','Data inicial (DD/MM/AAAA, BRT)',dateValue(d.startAt).split('-').reverse().join('/'),'Ex.: 06/06/2026',10)]},
     party:{title:'Tamanho do grupo',components:[f('partyCurrent','Pessoas no grupo',d.partyCurrent?String(d.partyCurrent):'','Ex.: 2',5),f('partyMax','Capacidade total',d.partyMax?String(d.partyMax):'','Ex.: 5',5)]}
   };
   const m=options[kind==='image'?'large':kind];if(!m)return reply('Ação inválida.');
@@ -94,7 +93,7 @@ export function rpcModal(uid:string,d:RpcDraft,kind:string){
 }
 const pageFor=(op:string):Page=>/^(large|small|image|clear)/.test(op)?'visual':/^(buttons|textlinks)/.test(op)?'links':/^(time|party|resetclock)/.test(op)?'time':'home';
 function number(s:string,max:number){if(!s)return 0;if(!/^\d+$/.test(s)||Number(s)>max)throw Error('Informe um número válido.');return Number(s);}
-function parseDate(s:string){if(!s)return undefined;const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);if(!m)throw Error('Use a data no formato DD/MM/AAAA.');const n=Date.UTC(Number(m[3]),Number(m[2])-1,Number(m[1]));const date=new Date(n);if(date.getUTCDate()!==Number(m[1])||date.getUTCMonth()!==Number(m[2])-1||date.getUTCFullYear()!==Number(m[3])||n<=0||n>Date.now())throw Error('Informe uma data válida no passado.');return n;}
+function parseDate(s:string){if(!s)return undefined;const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);if(!m)throw Error('Use a data no formato DD/MM/AAAA.');const n=Date.UTC(Number(m[3]),Number(m[2])-1,Number(m[1]),3);const date=new Date(n);if(date.getUTCDate()!==Number(m[1])||date.getUTCMonth()!==Number(m[2])-1||date.getUTCFullYear()!==Number(m[3])||n<=0||n>Date.now())throw Error('Informe uma data válida no passado.');return n;}
 export async function handleRpcStudio(i:Interaction,env:Env,uid:string):Promise<object>{
   const origin=assetOrigin(env);
   if(i.type===2&&i.data?.name==='rpc')return panelPage(uid,await load(env,uid),await rpcStatus(env,uid),'home',false,'',origin);
