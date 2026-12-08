@@ -38,7 +38,7 @@ const pending=(uid:string)=>prefix+'pending:'+uid;
 async function locked<T>(env:Env,uid:string,fn:()=>Promise<T>):Promise<T>{
   const key=prefix+'lock:'+uid, value=JSON.stringify({nonce:random(12),expires:Date.now()+90000});
   const r=await env.DB.prepare("INSERT INTO bot_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(json_extract(bot_settings.value,'$.expires') AS INTEGER) < ?").bind(key,value,Date.now()).run();
-  if(!r.meta.changes)throw Error('Outra operação em andamento. Atualize o painel e tente novamente.');
+  if((r.meta.changes??0)!==1)throw Error('Outra operação em andamento. Atualize o painel e tente novamente.');
   try{return await fn();}finally{await env.DB.prepare('DELETE FROM bot_settings WHERE key=? AND value=?').bind(key,value).run();}
 }
 async function cryptoKey(c:Conf){return crypto.subtle.importKey('raw',un64(c.key),'AES-GCM',false,['encrypt','decrypt']);}
@@ -79,7 +79,7 @@ async function fresh(env:Env,c:Conf,uid:string,row:RecordData){
 export async function rpcStatus(env:Env,uid:string):Promise<RpcStatus>{
   const c=conf(env);
   const row=await get<RecordData>(env,account(uid));
-  return {available:!!c?.users.has(uid),connected:!!row,active:!!row?.active&&row.next+10*60000>Date.now(),error:row?.error,scope:c?.scope};
+  return {available:!!c?.users.has(uid),connected:!!row,active:!!row?.active&&!row.error&&row.next+10*60000>Date.now(),error:row?.error,scope:c?.scope};
 }
 export async function oauthLink(env:Env,uid:string):Promise<string>{
   const c=conf(env);if(!c?.users.has(uid))throw Error('Beta não configurado para esta conta.');
