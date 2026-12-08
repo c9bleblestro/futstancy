@@ -1,10 +1,11 @@
+import { ownedAssetUrl, assetOrigin } from './rpc-assets.ts';
 import type { Env } from './types.ts';
 const API='https://discord.com/api/v10';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const prefix='rpc_cloud:';
 const scope='openid identify sdk.social_layer_presence';
-const tmap:Record<string,number>={playing:0,listening:2,watching:3,competing:5};
-export type RpcDraft={name:string;details:string;state:string;image:string;type:string;clock:boolean};
+const tmap:Record<string,number>={playing:0,streaming:1,listening:2,watching:3,competing:5};
+export type RpcDraft={name:string;details:string;state:string;image:string;type:string;clock:boolean;smallImage?:string;largeText?:string;smallText?:string;largeUrl?:string;smallUrl?:string;detailsUrl?:string;stateUrl?:string;streamUrl?:string;display?:string;timer?:string;duration?:number;offset?:number;startAt?:number;button1?:string;button1Url?:string;button2?:string;button2Url?:string;partyCurrent?:number;partyMax?:number};
 type Conf={id:string;secret:string;redirect:string;key:string;users:Set<string>;scope:string};
 type Tokens={access:string;refresh:string;expires:number;session?:string;sessionExpires?:number};
 type RecordData={sealed:string;active:boolean;next:number;started:number;error?:string;activity?:RpcDraft};
@@ -174,13 +175,41 @@ export async function rpcCallback(req:Request,env:Env):Promise<Response>{
     return page(400,'RPC — '+messages[progress.stage]+http+' Abra /rpc e gere um novo link.');
   }
 }
-export function activityPayload(app:string,d:RpcDraft,started:number){
-  if(!d.name.trim()||d.name.length>128||!Object.hasOwn(tmap,d.type)||d.details.length>128||d.state.length>128||(d.image&&!/^[a-zA-Z0-9_-]{1,128}$/.test(d.image)))throw Error('Modelo inválido. Revise os campos.');
-  return {name:d.name.trim(),type:tmap[d.type],application_id:app,platform:'desktop',...(d.details?{details:d.details}:{}),...(d.state?{state:d.state}:{}),...(d.image?{assets:{large_image:d.image}}:{}),...(d.clock?{timestamps:{start:started}}:{})};
+export function validRpcUrl(value:string,max=256):boolean{
+  try{const u=new URL(value);return value.length<=max&&['https:','http:'].includes(u.protocol)&&!!u.hostname&&!u.username&&!u.password;}catch{return false;}
+}
+export function activityPayload(app:string,d:RpcDraft,started:number,origin=''){
+  const imageOk=(s:string)=>!s||/^[a-zA-Z0-9_-]{1,128}$/.test(s)||ownedAssetUrl(s,origin);
+  if(!d.name.trim()||d.name.length>128||!Object.hasOwn(tmap,d.type)||d.details.length>128||d.state.length>128||!imageOk(d.image)||!imageOk(d.smallImage??''))throw Error('Modelo inválido. Revise os campos.');
+  const urlFields=[d.detailsUrl,d.stateUrl,d.largeUrl,d.smallUrl,d.button1Url,d.button2Url];
+  if(urlFields.some(x=>x&&!validRpcUrl(x)))throw Error('Use links HTTP ou HTTPS válidos, com até 256 caracteres.');
+  const labels=[d.button1??'',d.button2??''],urls=[d.button1Url??'',d.button2Url??''];
+  if(labels.some((l,i)=>l.length>32||!!l!==!!urls[i]))throw Error('Cada botão precisa de título e link.');
+  const links=labels.flatMap((l,i)=>l?[{label:l,url:urls[i]}]:[]);
+  if(d.type==='streaming'&&(!d.streamUrl||!validRpcUrl(d.streamUrl,512)||!['twitch.tv','www.twitch.tv','youtube.com','www.youtube.com','youtu.be'].includes(new URL(d.streamUrl).hostname)))throw Error('Informe um link válido da Twitch ou do YouTube.');
+  const assets={...(d.image?{large_image:d.image,...(d.largeText?{large_text:d.largeText.slice(0,128)}:{}),...(d.largeUrl?{large_url:d.largeUrl}:{})}:{}),...(d.smallImage?{small_image:d.smallImage,...(d.smallText?{small_text:d.smallText.slice(0,128)}:{}),...(d.smallUrl?{small_url:d.smallUrl}:{})}:{})};
+  const timer=d.timer??(d.clock?'elapsed':'none');
+  const offset=d.offset??0,duration=d.duration??0;
+  if(!Number.isInteger(offset)||offset<0||offset>5256000||!Number.isInteger(duration)||duration<0||duration>525600||!['elapsed','countdown','progress','none','date'].includes(timer))throw Error('Tempo inválido. Revise o cronômetro.');
+  const start=timer==='date'?d.startAt??0:started-offset*60000;
+  if(timer==='date'&&(!Number.isFinite(start)||start<=0||start>Date.now()))throw Error('Informe uma data inicial válida no passado.');
+  if((timer==='countdown'||timer==='progress')&&duration<1)throw Error('Informe uma duração maior que zero.');
+  const timestamps=timer==='none'?undefined:timer==='countdown'?{end:started+duration*60000}:timer==='progress'?{start:started,end:started+duration*60000}:{start};
+  const party=!!d.partyMax||!!d.partyCurrent;
+  if(party&&(!Number.isInteger(d.partyCurrent)||!Number.isInteger(d.partyMax)||d.partyCurrent!<1||d.partyMax!<d.partyCurrent!||d.partyMax!>10000))throw Error('Informe uma quantidade de grupo válida.');
+  const displays:Record<string,number>={name:0,state:1,details:2};
+  return {name:d.name.trim(),type:tmap[d.type],application_id:app,platform:'desktop',
+    ...(d.type==='streaming'?{url:d.streamUrl}:{}),
+    ...(d.details?{details:d.details,...(d.detailsUrl?{details_url:d.detailsUrl}:{})}:{}),
+    ...(d.state?{state:d.state,...(d.stateUrl?{state_url:d.stateUrl}:{})}:{}),
+    ...(Object.keys(assets).length?{assets}:{}),...(timestamps?{timestamps}:{}),
+    ...(d.display&&Object.hasOwn(displays,d.display)?{status_display_type:displays[d.display]}:{}),
+    ...(links.length?{buttons:links.map(x=>x.label),metadata:{button_urls:links.map(x=>x.url)}}:{}),
+    ...(party?{party:{size:[d.partyCurrent,d.partyMax]}}:{})};
 }
 async function publish(env:Env,c:Conf,uid:string,row:RecordData){
   if(!row.activity)throw Error('Configure a atividade primeiro.');
-  const activity=activityPayload(c.id,row.activity,row.started);
+  const activity=activityPayload(c.id,row.activity,row.started,assetOrigin(env));
   const t=await fresh(env,c,uid,row);
   const existing=t.session&&Number(t.sessionExpires)>Date.now()?t.session:undefined;
   const result=await request<{token:string;activities:unknown[]}>('/users/@me/headless-sessions',{method:'POST',headers:bearer(t.access),body:JSON.stringify({activities:[activity],...(existing?{token:existing}:{})})});
@@ -205,8 +234,10 @@ export async function rpcControl(env:Env,uid:string,op:'publish'|'stop'|'unlink'
     if(!row)throw Error('Vincule sua conta primeiro.');
     try{
       if(op==='publish'){
-        activityPayload(c.id,draft,Date.now());
-        row.activity=draft;row.started=row.active?row.started:Date.now();
+        activityPayload(c.id,draft,Date.now(),assetOrigin(env));
+        const old=row.activity;
+        const changedTimer=old?.timer!==draft.timer||old?.offset!==draft.offset||old?.duration!==draft.duration||old?.startAt!==draft.startAt||old?.clock!==draft.clock;
+        row.activity=draft;row.started=row.active&&!changedTimer?row.started:Date.now();
         await publish(env,c,uid,row);
         return 'Discord aceitou a sessão. Confira seu perfil.';
       }
@@ -227,7 +258,7 @@ export async function rpcControl(env:Env,uid:string,op:'publish'|'stop'|'unlink'
 export function rpcError(e:unknown):string{
   if(e instanceof ApiError)return 'Discord recusou a operação (HTTP '+e.status+'). '+(e.status===401||e.status===403?'Confira as permissões OAuth da aplicação.':'Tente atualizar o painel.');
   const message=e instanceof Error?e.message:'';
-  return ['Vincule sua conta primeiro.','Modelo inválido. Revise os campos.','Outra operação em andamento. Atualize o painel e tente novamente.','Conta já vinculada.','Beta não configurado para esta conta.','Discord não confirmou a sessão.'].includes(message)?message:'Não foi possível confirmar a operação RPC. Atualize o painel.';
+  return ['Vincule sua conta primeiro.','Modelo inválido. Revise os campos.','Outra operação em andamento. Atualize o painel e tente novamente.','Conta já vinculada.','Beta não configurado para esta conta.','Discord não confirmou a sessão.','Use links HTTP ou HTTPS válidos, com até 256 caracteres.','Cada botão precisa de título e link.','Informe um link válido da Twitch ou do YouTube.','Tempo inválido. Revise o cronômetro.','Informe uma data inicial válida no passado.','Informe uma duração maior que zero.','Informe uma quantidade de grupo válida.'].includes(message)?message:'Não foi possível confirmar a operação RPC. Atualize o painel.';
 }
 export async function renewRpc(env:Env){
   const c=conf(env);if(!c)return;
