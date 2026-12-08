@@ -52,7 +52,9 @@ async function unseal(c:Conf,uid:string,s:string):Promise<Tokens>{
   return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(iv),additionalData:enc.encode(c.id+':'+uid)},await cryptoKey(c),un64(data)))) as Tokens;
 }
 class ApiError extends Error{
-  constructor(public status:number,public retry:number){super('Discord HTTP '+status);}
+  status:number;
+  retry:number;
+  constructor(status:number,retry:number){super('Discord HTTP '+status);this.status=status;this.retry=retry;}
 }
 async function request<T>(path:string,init:RequestInit):Promise<T>{
   const r=await fetch(API+path,{...init,redirect:'error',signal:AbortSignal.timeout(8000)});
