@@ -103,3 +103,11 @@ test('advanced fields preserve legacy payload and allow uploaded assets only on 
   assert.throws(()=>activityPayload(app,{...draft,timer:'countdown'},100000));
   assert.throws(()=>activityPayload(app,{...draft,partyCurrent:4,partyMax:2},100000));
 });
+
+test('image uploads accept actual image signatures and stable own-worker URLs',async()=>{
+  const {imageMime,ownedAssetUrl}=await import('../src/rpc-assets.ts');
+  assert.equal(imageMime(Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1])),'image/png');
+  assert.equal(imageMime(new TextEncoder().encode('<svg onload="alert(1)"></svg>')),'');
+  assert.equal(imageMime(new TextEncoder().encode('GIF89a012345678')),'image/gif');
+  assert.equal(ownedAssetUrl('https://other.example/rpc/assets/0123456789abcdef01234567-12345678-1234-1234-1234-123456789012','https://example.com'),false);
+});
