@@ -54,16 +54,23 @@ async function unseal(c:Conf,uid:string,s:string):Promise<Tokens>{
 class ApiError extends Error{
   status:number;
   retry:number;
-  constructor(status:number,retry:number){super('Discord HTTP '+status);this.status=status;this.retry=retry;}
+  oauthCode:string;
+  constructor(status:number,retry:number,oauthCode=''){super('Discord HTTP '+status);this.status=status;this.retry=retry;this.oauthCode=oauthCode;}
 }
 async function request<T>(path:string,init:RequestInit):Promise<T>{
   const r=await fetch(API+path,{...init,redirect:'error',signal:AbortSignal.timeout(8000)});
-  if(!r.ok)throw new ApiError(r.status,Math.max(60,Number(r.headers.get('retry-after'))||60));
+  if(!r.ok){
+    let oauthCode='';
+    if(path==='/oauth2/token'){
+      try{const body=await r.json() as {error?:string};if(['invalid_client','invalid_grant','invalid_request','invalid_scope','unauthorized_client','unsupported_grant_type'].includes(body.error??''))oauthCode=body.error!;}catch{}
+    }
+    throw new ApiError(r.status,Math.max(60,Number(r.headers.get('retry-after'))||60),oauthCode);
+  }
   const body=await r.text();return (body?JSON.parse(body):null) as T;
 }
 type TokenResponse={access_token:string;refresh_token:string;expires_in:number;scope?:string};
 function token(c:Conf,fields:Record<string,string>,path='/oauth2/token'){
-  return request<TokenResponse>(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,...fields})});
+  return request<TokenResponse>(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Authorization:'Basic '+btoa(c.id+':'+c.secret)},body:new URLSearchParams(fields)});
 }
 const bearer=(s:string)=>({Authorization:'Bearer '+s,'Content-Type':'application/json'});
 function tokens(r:TokenResponse,old?:Tokens):Tokens{
@@ -113,24 +120,51 @@ export async function rpcCallback(req:Request,env:Env):Promise<Response>{
   if(!nonce)return page(400,'RPC — O retorno do Discord não trouxe o identificador de segurança (state). Gere um novo link pelo /rpc.');
   if(!/^[A-Za-z0-9_-]{43}$/.test(nonce))return page(400,'RPC — Identificador de segurança inválido. Gere um novo link pelo /rpc.');
   if(!code||code.length>1024)return page(400,'RPC — O retorno do Discord não trouxe um código de autorização válido. Gere um novo link pelo /rpc.');
+  const progress={stage:'state'};
   try{
     const digest=await hash(nonce);
     const consumed=await env.DB.prepare('DELETE FROM bot_settings WHERE key=? RETURNING value').bind(prefix+'state:'+digest).first<{value:string}>();
     const s=consumed?JSON.parse(consumed.value) as State:null;
     if(!s||s.expires<Date.now()||!c.users.has(s.uid))return page(400,'Autorização expirada. Abra /rpc novamente.');
+    progress.stage='lock';
     await locked(env,s.uid,async()=>{
+      progress.stage='pending';
       if(await get<string>(env,pending(s.uid))!==digest||await get(env,account(s.uid)))throw Error('Autorização antiga.');
       await del(env,pending(s.uid));
+      progress.stage='token';
       const result=await token(c,{grant_type:'authorization_code',code,redirect_uri:c.redirect,code_verifier:s.verifier});
+      progress.stage='token_response';
       const t=tokens(result);
       try{
+        progress.stage='identity';
         const me=await request<{id:string}>('/users/@me',{headers:bearer(t.access)});
-        if(me.id!==s.uid)throw Error('Conta incorreta.');
-        await put(env,account(s.uid),{sealed:await seal(c,s.uid,t),active:false,next:0,started:0} satisfies RecordData);
+        if(me.id!==s.uid){progress.stage='account_mismatch';throw Error('Conta incorreta.');}
+        progress.stage='encryption';
+        const sealed=await seal(c,s.uid,t);
+        progress.stage='storage';
+        await put(env,account(s.uid),{sealed,active:false,next:0,started:0} satisfies RecordData);
+        progress.stage='complete';
       }catch(e){await token(c,{token:t.refresh,token_type_hint:'refresh_token'},'/oauth2/token/revoke').catch(()=>{});throw e;}
     });
     return page(200,'Conta vinculada. Volte ao Discord, abra /rpc ou clique em Atualizar. Nenhuma atividade foi publicada automaticamente.');
-  }catch{return page(400,'Não foi possível vincular. Confira a conta, o aplicativo e as permissões OAuth no Discord.');}
+  }catch(e){
+    const http=e instanceof ApiError?' (HTTP '+e.status+(e.oauthCode?' / '+e.oauthCode:'')+')':'';
+    const messages:Record<string,string>={
+      state:'Falha ao validar o estado no banco de dados.',
+      lock:'Outra operação está em andamento ou o banco de dados não respondeu.',
+      pending:'A autorização não corresponde ao último link gerado.',
+      token:'Falha na troca do código OAuth pelo token do Discord.',
+      token_response:'O Discord retornou credenciais incompletas.',
+      identity:'Falha ao verificar a identidade pelo Discord.',
+      account_mismatch:'A conta autorizada no navegador é diferente da conta que abriu /rpc.',
+      encryption:'Falha na criptografia da autorização.',
+      storage:'Falha ao salvar a autorização no banco de dados.',
+      complete:'A autorização foi salva; confira o painel.'
+    };
+    if(progress.stage==='complete')return page(200,'Conta vinculada. Atualize o painel /rpc.');
+    console.warn('[RPC OAuth]',progress.stage,http);
+    return page(400,'RPC — '+messages[progress.stage]+http+' Abra /rpc e gere um novo link.');
+  }
 }
 export function activityPayload(app:string,d:RpcDraft,started:number){
   if(!d.name.trim()||d.name.length>128||!Object.hasOwn(tmap,d.type)||d.details.length>128||d.state.length>128||(d.image&&!/^[a-zA-Z0-9_-]{1,128}$/.test(d.image)))throw Error('Modelo inválido. Revise os campos.');
