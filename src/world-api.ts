@@ -60,6 +60,7 @@ async function profile(db:Database,uid:string,target:string){
  return db.prepare('SELECT p.*, COALESCE((SELECT json_object(\'body\',g.body,\'shoes\',g.shoes,\'accessory\',g.accessory,\'expression\',g.expression) FROM world_avatar_details g WHERE g.uid=p.uid),\'{}\') gear, (SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design, (SELECT COUNT(*) FROM world_follows WHERE target=p.uid) followers,(SELECT COUNT(*) FROM world_follows WHERE uid=p.uid) following,(SELECT COUNT(*) FROM world_posts WHERE uid=p.uid) posts,EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=p.uid) followed, (SELECT COUNT(*) FROM world_visits WHERE owner=p.uid) visits FROM world_profiles p WHERE p.uid=? AND '+blocked).bind(uid,target,uid,uid).first();
 }
 type Cell={x:number;y:number};
+const seats:Record<string,number[][]>={plaza:[[2,4],[7,4]],cafe:[[4,3],[7,3],[1,6],[4,8]],club:[[0,5],[9,5]],mall:[[3,8]],garden:[[3,5],[6,5]]};
 const roomObstacles:Record<string,number[][]>={
  plaza:[[0,0],[9,0],[0,9],[9,9],[4,4],[2,4],[7,4],[2,1],[7,1],[2,8],[7,8],[3,2],[6,7],[1,6],[8,3],[8,1]],
  cafe:[[0,1],[1,1],[2,1],[4,2],[4,3],[7,2],[7,3],[1,6],[4,7],[4,8],[0,0],[9,0],[9,8]],
@@ -82,7 +83,7 @@ async function snapshot(db:Database,uid:string,room:string){
  db.prepare('SELECT p.uid,p.name,p.skin,p.hair,p.shirt,p.pants,COALESCE((SELECT json_object(\'body\',g.body,\'shoes\',g.shoes,\'accessory\',g.accessory,\'expression\',g.expression) FROM world_avatar_details g WHERE g.uid=p.uid),\'{}\') gear,s.x,s.y,s.emote,(SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design,(SELECT kind FROM world_pet WHERE uid=p.uid AND visible=1) pet FROM world_presence s JOIN world_profiles p ON p.uid=s.uid WHERE s.room=? AND s.seen>? AND '+blocked+' ORDER BY s.seen DESC LIMIT 40').bind(room,now-30000,uid,uid).all(),
  db.prepare('SELECT c.id,c.uid,p.name,c.body,c.created FROM world_chat c JOIN world_profiles p ON p.uid=c.uid WHERE c.room=? AND '+blocked+' ORDER BY c.id DESC LIMIT 35').bind(room,uid,uid).all()
  ]);
- return json({room:{...r,decor:JSON.parse(r.decor),blocked:obstacles(r.kind,r.decor)},players:players.results,chat:chat.results.reverse()});
+ return json({room:{...r,decor:JSON.parse(r.decor),blocked:obstacles(r.kind,r.decor),seats:r.kind==='home'?(JSON.parse(r.decor) as {item:string;x:number;y:number}[]).filter(o=>['chair','sofa','bed','beanbag','stool','ottoman','floorcushion'].includes(o.item)).map(({x,y})=>({x,y})):(seats[r.kind]||[]).map(([x,y])=>({x,y}))},players:players.results,chat:chat.results.reverse()});
 }
 export async function worldApi(db:Database,uid:string,body:Record<string,unknown>,staffIds?:string){
  await init(db);
@@ -102,20 +103,26 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
   const [owned,home,coins]=await Promise.all([db.prepare('SELECT item FROM world_owned WHERE uid=?').bind(uid).all<{item:string}>(),db.prepare('SELECT * FROM world_rooms WHERE owner=?').bind(uid).first(),account(db,uid)]);
   return json({me,home,coins:coins?.coins??0,owned:owned.results.map(x=>x.item),catalog,rooms:publicRooms});
  }
- if(op==='join'||op==='sync'||op==='move'){
+ if(op==='join'||op==='sync'||op==='move'||op==='interact'){
   const room=str(body.room,32)||'plaza';const access=await roomAccess(db,uid,room);if(!access)return err('Quarto privado ou indisponível.',403);
   const old=await db.prepare('SELECT room,x,y,emote FROM world_presence WHERE uid=?').bind(uid).first<{room:string;x:number;y:number;emote:string}>();
   if(op==='join'&&access.owner&&access.owner!==uid)await db.prepare('INSERT INTO world_visits(owner,visitor,seen) VALUES(?,?,?) ON CONFLICT(owner,visitor) DO UPDATE SET seen=excluded.seen').bind(access.owner,uid,now).run();
-  const x=op==='move'?int(body.x,0,9):null,y=op==='move'?int(body.y,0,9):null;
-  if(op==='move'&&(x===null||y===null))return err('Posição inválida.');
+  const x=op==='move'||op==='interact'?int(body.x,0,9):null,y=op==='move'||op==='interact'?int(body.y,0,9):null;
+  if((op==='move'||op==='interact')&&(x===null||y===null))return err('Posição inválida.');
   const same=old?.room===room;
   const solid=obstacles(access.kind,access.decor);
+  if(op==='interact'){
+   if(!same||x===null||y===null)return err('Entre na sala primeiro.',409);
+   const seat=access.kind==='home'?(JSON.parse(access.decor) as {item:string;x:number;y:number}[]).some(o=>o.x===x&&o.y===y&&['chair','sofa','bed','beanbag','stool','ottoman','floorcushion'].includes(o.item)):(seats[access.kind]||[]).some(([a,b])=>a===x&&b===y);
+   if(!seat||!reachable({x:old.x,y:old.y},{x,y},solid.filter(p=>p.x!==x||p.y!==y)))return err('Esse objeto não permite sentar.',409);
+   await db.prepare('UPDATE world_presence SET x=?,y=?,emote=?,seen=? WHERE uid=? AND room=?').bind(x,y,'sit',now,uid,room).run();return snapshot(db,uid,room);
+  }
   if(op==='move'&&same&&x!==null&&y!==null&&!reachable({x:old.x,y:old.y},{x,y},solid))return err('Caminho bloqueado por mobiliário.',409);
   const occupied=op==='join'?(await db.prepare('SELECT x,y FROM world_presence WHERE room=? AND uid<>? AND seen>?').bind(room,uid,now-30000).all<Cell>()).results:[];
   const spawn=Array.from({length:100},(_,i)=>({x:i%10,y:Math.floor(i/10)})).sort((a,b)=>Math.abs(a.x-5)+Math.abs(a.y-8)-Math.abs(b.x-5)-Math.abs(b.y-8)).find(p=>![...solid,...occupied].some(s=>s.x===p.x&&s.y===p.y))||{x:5,y:8};
   const keep=same&&!solid.some(s=>s.x===old.x&&s.y===old.y);
   if(op!=='join'&&!same)return err('Entre na sala primeiro.',409);
-  const requested=['idle','dance','wave','sit'].includes(String(body.emote))?String(body.emote):null;
+  const requested=['idle','dance','wave','sit','cheer','laugh'].includes(String(body.emote))?String(body.emote):null;
   if(op==='join'){
    await db.prepare('INSERT INTO world_presence(uid,room,x,y,emote,seen) VALUES(?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET room=excluded.room,x=excluded.x,y=excluded.y,emote=excluded.emote,seen=excluded.seen').bind(uid,room,keep?old.x:spawn.x,keep?old.y:spawn.y,requested??(same?old.emote:'idle'),now).run();
   }else if(op==='move'){
