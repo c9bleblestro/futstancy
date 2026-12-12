@@ -47,8 +47,9 @@ export async function socialApi(db:Database,uid:string,body:Record<string,unknow
   return json({messages:rows.results.reverse()});
  }
  if(op==='notifications'){
+  const pref=await db.prepare('SELECT notifications FROM world_preferences WHERE uid=?').bind(uid).first<{notifications:number}>();if(pref?.notifications===0)return json({notifications:[],seen:now});
   const last=await db.prepare('SELECT seen FROM world_notifications_seen WHERE uid=?').bind(uid).first<{seen:number}>();
-  const r=await db.prepare("SELECT p.uid,p.name,'comment' kind,c.created,c.body text FROM world_comments c JOIN world_posts w ON w.id=c.post JOIN world_profiles p ON p.uid=c.uid WHERE w.uid=? AND c.uid<>? AND "+visible+" UNION ALL SELECT p.uid,p.name,'message' kind,m.created,'Nova mensagem' text FROM world_dm m JOIN world_profiles p ON p.uid=m.sender WHERE m.recipient=? AND "+visible+" ORDER BY created DESC LIMIT 40").bind(uid,uid,uid,uid,now,uid,uid,uid,now).all();
+  const r=await db.prepare("SELECT p.uid,p.name,'comment' kind,c.created,c.body text FROM world_comments c JOIN world_posts w ON w.id=c.post JOIN world_profiles p ON p.uid=c.uid WHERE w.uid=? AND c.uid<>? AND "+visible+" UNION ALL SELECT p.uid,p.name,'message' kind,m.created,'Nova mensagem' text FROM world_dm m JOIN world_profiles p ON p.uid=m.sender WHERE m.recipient=? AND "+visible+" ORDER BY 4 DESC LIMIT 40").bind(uid,uid,uid,uid,now,uid,uid,uid,now).all();
   return json({notifications:r.results,seen:last?.seen||0});
  }
  if(op==='notifications-read'){await db.prepare('INSERT INTO world_notifications_seen(uid,seen) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET seen=excluded.seen').bind(uid,now).run();return json({ok:true});}
