@@ -11,6 +11,7 @@ export interface Database {
 }
 export interface Env {
   DB: Database;
+  WORLD_LIVE?: {idFromName(name:string):unknown;get(id:unknown):{fetch(req:Request):Promise<Response>}};
   DISCORD_PUBLIC_KEY: string;
   DISCORD_APPLICATION_ID?: string;
   DISCORD_BOT_TOKEN?: string;
