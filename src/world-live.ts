@@ -4,7 +4,8 @@ interface SocketState { acceptWebSocket(socket:WebSocket):void; getWebSockets():
 type Pair={0:WebSocket;1:WebSocket};
 declare const WebSocketPair: {new():Pair};
 export class WorldLive {
- constructor(private readonly state:SocketState){}
+ private readonly state:SocketState;
+ constructor(state:SocketState){this.state=state;}
  async fetch(req:Request):Promise<Response>{
   const path=new URL(req.url).pathname;
   if(path==='/signal'&&req.method==='POST'){
