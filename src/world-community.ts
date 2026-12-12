@@ -1,5 +1,6 @@
 import type {Database} from './types.ts';
 const schema=[
+ "CREATE TABLE IF NOT EXISTS world_equipped_design (uid TEXT PRIMARY KEY,design TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS world_events (id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL,room TEXT NOT NULL,starts INTEGER NOT NULL,created INTEGER NOT NULL,owner TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active')",
  "CREATE TABLE IF NOT EXISTS world_event_rsvp (event TEXT NOT NULL,uid TEXT NOT NULL,PRIMARY KEY(event,uid))",
  "CREATE TABLE IF NOT EXISTS world_report_reviews (report INTEGER PRIMARY KEY,reviewer TEXT NOT NULL,decision TEXT NOT NULL,created INTEGER NOT NULL)",
@@ -69,6 +70,12 @@ export async function communityApi(db:Database,uid:string,body:Record<string,unk
  }
  if(op==='design-catalog'){
   const rows=await db.prepare("SELECT d.*,b.name brand,EXISTS(SELECT 1 FROM world_design_owned o WHERE o.uid=? AND o.design=d.id) owned FROM world_designs d JOIN world_brands b ON b.uid=d.uid WHERE d.status='approved' AND NOT EXISTS(SELECT 1 FROM world_blocks x WHERE (x.uid=? AND x.target=d.uid) OR (x.target=? AND x.uid=d.uid)) ORDER BY d.created DESC LIMIT 60").bind(uid,uid,uid).all();return json({designs:rows.results});
+ }
+ if(op==='design-equip'){
+  const design=id(body.id);
+  if(!design){await db.prepare('DELETE FROM world_equipped_design WHERE uid=?').bind(uid).run();return json({ok:true});}
+  const r=await db.prepare("INSERT INTO world_equipped_design(uid,design) SELECT ?,d.id FROM world_designs d WHERE d.id=? AND d.status='approved' AND (d.uid=? OR EXISTS(SELECT 1 FROM world_design_owned o WHERE o.uid=? AND o.design=d.id)) ON CONFLICT(uid) DO UPDATE SET design=excluded.design").bind(uid,design,uid,uid).run();
+  return r.meta.changes?json({ok:true}):err('Você ainda não possui esse design.',403);
  }
  if(op==='design-buy'){
   const design=id(body.id),nonce=crypto.randomUUID();
