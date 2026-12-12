@@ -11,7 +11,7 @@ const navigation=/^(?:art|col|colview|colfilter|colslot|mkt|mktowner|pack|auto|b
 export function shouldDeferInteraction(i:Interaction,env:Env):boolean {
   const app=i.application_id??env.DISCORD_APPLICATION_ID;
   const id=i.data?.custom_id??'';
-  const eligible=i.type===3&&(navigation.test(id)||/^rpcstudio:\d{17,20}:(?:connect|publish|stop|unlink|refresh|clock|type|confirm|cancel|page|display|timer|clearlarge|clearsmall|resetclock)$/.test(id))
+  const eligible=i.type===3&&(navigation.test(id)||(/^os:\d{15,22}:/.test(id)&&!/^os:\d{15,22}:sell:/.test(id)&&!(id.endsWith(':app')&&i.data?.values?.[0]==='rpc'))||/^rpcstudio:\d{17,20}:(?:connect|publish|stop|unlink|refresh|clock|type|confirm|cancel|page|display|timer|clearlarge|clearsmall|resetclock)$/.test(id))
     ||i.type===5&&/^rpcstudio:\d{17,20}:(?:large|small)_submit$/.test(id);
   return eligible && !!i.token && !!app && /^\d{15,22}$/.test(app);
 }

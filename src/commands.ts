@@ -4,7 +4,7 @@ const int = (name: string, description: string, min = 1, max = 200000) => ({ typ
 const user = (name: string, description: string) => ({ type: 6, name, description, required: true });
 
 export const COMMAND_ROOT = 'fut';
-export const COMMAND_VERSION = 'v5.9.7-rpc-studio-plus';
+export const COMMAND_VERSION = 'v6.0.0-gamestancy-os';
 const tiers=[{name:'Todas',value:'todas'},{name:'Comum',value:'comum'},{name:'Prata',value:'prata'},{name:'Ouro',value:'ouro'},{name:'Ícone',value:'icone'},{name:'Lendário',value:'lendario'},{name:'Eclipse',value:'eclipse'},{name:'Clássica/Legado',value:'legado'}];
 const packs=[{name:'Misto — 900 coins',value:'misto'},{name:'Comum — 450',value:'comum'},{name:'Prata — 900',value:'prata'},{name:'Ouro — 2100',value:'ouro'},{name:'Ícone — 4500',value:'icone'},{name:'Lendário — 8500',value:'lendario'},{name:'Eclipse — 12500',value:'eclipse'}];
 const select=(name:string,description:string,choices:{name:string;value:string}[])=>({type:3,name,description,required:false,choices});
@@ -16,6 +16,7 @@ export const COMMANDS = [{
   integration_types: [0],
   contexts: [0],
   options: [
+    sub('os', 'Abra o Gamestancy OS.'),
     sub('ajuda', 'Veja todos os sistemas do jogo.'),
     sub('iniciar', 'Crie seu clube e ganhe 11 jogadores titulares.'),
     sub('obter', 'Receba uma carta de jogador gratuitamente a cada 25 minutos.'),
@@ -42,4 +43,4 @@ export const COMMANDS = [{
   name:'parar_sincronizacao',
   description:'🛑 Consulte ou encerre a sincronização (sem tarefa em segundo plano).',
   type:1,integration_types:[0],contexts:[0],default_member_permissions:'8',
-},{name:'rpc',description:'Abra seu estúdio privado de Rich Presence (beta)',type:1,integration_types:[0],contexts:[0]}] as const;
+},{name:'os',description:'Seu universo digital: carteira, futebol e colecionáveis',type:1,integration_types:[0],contexts:[0]},{name:'rpc',description:'Abra seu estúdio privado de Rich Presence (beta)',type:1,integration_types:[0],contexts:[0]}] as const;

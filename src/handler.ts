@@ -1,3 +1,4 @@
+import {handleOs} from './os.ts';
 import { handleRpcStudio } from './rpc-studio.ts';
 import { getPlayer, PLAYERS } from './catalog.ts';
 import {squadPanel,squadCandidates,squadDetail} from './squad-ui.ts';
@@ -13,6 +14,7 @@ import type { Env, Interaction, Option } from './types.ts';
 
 const help = [
   '-# Prefixo: **Sobter**, **Spacote ouro**, **Scolecao**  ·  Slash: **/fut obter**',
+  '**/os**  ›  Gamestancy OS · carteira, jogos e colecionáveis',
   '### 🎮 COMEÇAR A JOGAR',
   '**/fut iniciar**  ›  Crie seu clube com 11 jogadores e 1.500 coins',
   '**/fut obter**  ›  Carta gratuita a cada 25 minutos',
@@ -208,6 +210,7 @@ async function dispatchInteraction(i: Interaction, env: Env): Promise<object> {
   if(i.type===2&&isAdminSyncName(i.data?.name))return handleAdminSync(i,env);
   const uid = actorId(i);
   if (!uid) return message('Não consegui identificar seu usuário do Discord.', true);
+  if((i.type===2&&(i.data?.name==='os'||(i.data?.name===COMMAND_ROOT&&i.data?.options?.[0]?.name==='os')))||([3,5].includes(i.type)&&(i.data?.custom_id??'').startsWith('os:')))return handleOs(i,env,uid,dispatchInteraction);
   if ((i.type===2&&i.data?.name==='rpc')||([3,5].includes(i.type)&&(i.data?.custom_id??'').startsWith('rpcstudio:'))) return handleRpcStudio(i,env,uid);
 
   if(i.type===5 && (i.data?.custom_id??'').startsWith('colprice:')){

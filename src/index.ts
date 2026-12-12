@@ -1,3 +1,4 @@
+import {renderOsArt} from './os-art.ts';
 import { serveRpcImage, cleanRpcImages } from './rpc-assets.ts';
 import { rpcCallback, renewRpc } from './rpc-cloud.ts';
 import { COMMANDS, COMMAND_VERSION } from './commands.ts';
@@ -71,6 +72,7 @@ export default {
     if (request.method === 'GET' && url.pathname === '/art/status') {
       return jsonResponse({ status: 'ready', version: '5.9.4', routes: ['player.png', 'collection.png', 'market.png', 'team.png', 'pack.png', 'score.png', 'banner.png','squad.png','profile.png','market-banner.png'] });
     }
+    if(request.method==='GET'&&['/art/os-phone.png','/art/os-figure.png'].includes(url.pathname))return renderOsArt(request);
     if(request.method==='GET'&&url.pathname==='/art/squad.png')return renderSquadImage(request,env);
     if(request.method==='GET'&&url.pathname==='/art/profile.png')return renderProfileImage(request,env);
     if(request.method==='GET'&&url.pathname==='/art/market-banner.png')return renderMarketBannerImage();
@@ -83,7 +85,7 @@ export default {
       return new Response(landing, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60', 'X-Content-Type-Options': 'nosniff' } });
     }
     if (request.method === 'GET' && url.pathname === '/health') {
-      return jsonResponse({ name: 'Futstancy', worker: 'online', version: '5.9.7-rpc-studio-plus', interactionEndpoint: '/interactions' });
+      return jsonResponse({ name: 'Futstancy', worker: 'online', version: '6.0.0-gamestancy-os', interactionEndpoint: '/interactions' });
     }
     if (request.method !== 'POST' || url.pathname !== '/interactions') {
       return new Response('Not Found', { status: 404 });
