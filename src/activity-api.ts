@@ -28,6 +28,16 @@ const cleanFigure=<T extends {mint_id:string}>(r:T)=>{const {mint_id,...safe}=r;
 export async function activityApi(req:Request,env:Env){
  const path=new URL(req.url).pathname;
  if(path==='/activity/config'&&req.method==='GET')return json({clientId:cfg(env).id});
+ if(path==='/activity/card-art'&&req.method==='GET'){
+  const src=new URL(req.url).searchParams.get('src')||'';
+  let image:URL;try{image=new URL(src);}catch{return json({error:'Arte inválida.'},400);}
+  if(image.origin!=='https://raw.githubusercontent.com'||image.username||image.password||!/^\/c9bleblestro\/futstancy\/main\/assets\/editions\/[a-z0-9_-]+\/[a-z0-9_-]+\.(jpg|jpeg|png|webp)$/i.test(image.pathname))return json({error:'Arte inválida.'},400);
+  const version=image.searchParams.get('v');image.search='';if(version&&/^[a-zA-Z0-9_-]{1,64}$/.test(version))image.searchParams.set('v',version);
+  const response=await fetch(image.toString(),{redirect:'error',signal:AbortSignal.timeout(10000)});
+  const type=response.headers.get('content-type')||'';
+  if(!response.ok||!/^image\/(jpeg|png|webp)(;|$)/i.test(type))return json({error:'Arte indisponível.'},404);
+  return new Response(response.body,{headers:{'content-type':type,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}});
+ }
  if(req.method!=='POST')return json({error:'Método inválido.'},405);
  if(!req.headers.get('content-type')?.includes('application/json'))return json({error:'Formato inválido.'},415);
  if(Number(req.headers.get('content-length')??0)>8192)return json({error:'Pedido muito grande.'},413);
