@@ -192,3 +192,26 @@ test('World Arcade: server scores timing, grants once, upgrades business and cap
  assert.equal((await q(a,'business-state')).data.own.earnings,4);
  }finally{sqlite.close()}
 });
+
+test('World live rooms: 40-player population and seating interactions',async()=>{
+ const {a,b,request:q,sqlite}=fixture();
+ try{
+ await q(a,'init',{name:'Alice'});await q(b,'init',{name:'Bruno'});
+ for(let i=0;i<38;i++){const uid=String(300000000000000000n+BigInt(i));sqlite.prepare('INSERT INTO users VALUES(?,?,NULL,NULL)').run(uid,1500);await q(uid,'init',{name:'Player '+i});assert.equal((await q(uid,'join',{room:'plaza'})).status,200)}
+ await q(a,'join',{room:'plaza'});const room=await q(b,'join',{room:'plaza'});
+ assert.equal(room.data.players.length,40);
+ assert.equal((await q(a,'interact',{room:'plaza',x:4,y:4})).status,409);
+ const sit=await q(a,'interact',{room:'plaza',x:2,y:4});
+ assert.equal(sit.status,200);assert.equal(sit.data.players.find((p:any)=>p.uid===a).emote,'sit');
+ const left=await q(a,'move',{room:'plaza',x:3,y:4,emote:'idle'});assert.equal(left.status,200);
+ assert.equal(left.data.players.find((p:any)=>p.uid===a).emote,'idle');
+ const event={title:'Festival',description:'Teste coletivo',room:'plaza',starts:Date.now()-5000};
+ assert.equal((await q(b,'staff-event',event,b)).status,200);
+ const e=(await q(a,'events')).data.events[0];
+ assert.equal((await q(a,'event-checkin',{id:e.id})).status,409);
+ await q(a,'event-rsvp',{id:e.id,on:true});
+ assert.equal((await q(a,'event-checkin',{id:e.id})).status,200);
+ assert.equal((await q(a,'event-checkin',{id:e.id})).status,409);
+ assert.equal((await q(b,'events')).data.events[0].checked_in,1);
+ }finally{sqlite.close()}
+});
