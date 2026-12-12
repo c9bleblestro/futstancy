@@ -44,6 +44,10 @@ export async function activityApi(req:Request,env:Env){
   if(!env.WORLD_LIVE||protocols[0]!=='gw-v1'||protocols.length!==2)return json({error:'Conexão indisponível.'},503);
   const uid=await identity(new Request(req.url,{headers:{authorization:'Bearer '+protocols[1]}}),env);if(!uid)return json({error:'Sessão inválida.'},401);
   const room=new URL(req.url).searchParams.get('room')||'';
+  if(room==='notifications'){
+   const access=await worldApi(env.DB,uid,{op:'preferences'},env.WORLD_STAFF_IDS);if(!access.ok)return access;
+   return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName('notify:'+uid)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1'}}));
+  }
   if(!/^(plaza|cafe|club|mall|garden|home:\d{15,22})$/.test(room))return json({error:'Sala inválida.'},400);
   const access=await worldApi(env.DB,uid,{op:'sync',room},env.WORLD_STAFF_IDS);if(!access.ok)return access;
   return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(room)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1'}}));
@@ -75,6 +79,12 @@ export async function activityApi(req:Request,env:Env){
   const result=await worldApi(db,uid,body,env.WORLD_STAFF_IDS);
   if(result.ok&&env.WORLD_LIVE&&(['join','move','chat','interact'].includes(body.op)||(body.op==='sync'&&typeof body.emote==='string'))&&typeof body.room==='string'){
    try{await env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(body.room)).fetch(new Request('https://world.internal/signal',{method:'POST'}))}catch{/* polling fallback */}
+  }
+  if(result.ok&&env.WORLD_LIVE&&['dm-send','comment'].includes(body.op)){
+   try{
+    const target=body.op==='dm-send'&&typeof body.target==='string'?body.target:body.op==='comment'&&Number.isInteger(body.post)?(await db.prepare('SELECT uid FROM world_posts WHERE id=?').bind(body.post).first<{uid:string}>())?.uid:null;
+    if(target&&target!==uid)await env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName('notify:'+target)).fetch(new Request('https://world.internal/signal',{method:'POST'}));
+   }catch{/* notifications remain available on demand */}
   }
   return result;
  }
