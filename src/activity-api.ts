@@ -1,3 +1,4 @@
+import {worldApi} from './world-api.ts';
 import type {Env} from './types.ts';
 import {account,start,daily,collectionPage,lineup,leaderboard,openPack,claim,autoLineup,marketPage,buyCard} from './storage.ts';
 import {getTheme,setTheme,stock,mint,figures,figureCount,listed,listFigure,cancelFigure,buyFigure} from './os-store.ts';
@@ -60,6 +61,7 @@ export async function activityApi(req:Request,env:Env){
  }
  const uid=await identity(req,env);if(!uid)return json({error:'Sessão expirada. Reabra a Activity.'},401);
  const db=env.DB;
+ if(path==='/activity/world')return worldApi(db,uid,body);
  const page=Number.isInteger(body.page)?Math.max(0,Math.min(100,body.page)):0;
  if(path==='/activity/state'){
   const me=await account(db,uid),theme=await getTheme(db,uid);
