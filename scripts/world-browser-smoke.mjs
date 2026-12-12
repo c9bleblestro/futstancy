@@ -98,6 +98,16 @@ try{
  for(const label of labels)await desktop.locator('.gw-work-pad').getByRole('button',{name:label,exact:true}).click();
  await desktop.getByRole('heading',{name:'+30 coins',exact:true}).waitFor();
  await desktop.screenshot({path:'world-screenshots/desktop-job.png'});
+ await desktop.locator('dialog [data-world="close"]').click();
+ await desktop.getByRole('button',{name:'Game Center',exact:true}).click();
+ const startResponse=desktop.waitForResponse(r=>r.request().method()==='POST'&&r.request().postData()?.includes('"op":"arcade-start"'));
+ await desktop.locator('dialog .gw-arcade-card.fishing [data-world="arcade-start"]').click();
+ const started=await startResponse,round=await started.json();
+ await desktop.locator('#gw-arcade-canvas').waitFor();
+ const beginning=Date.now();
+ for(const p of round.plan){const delay=beginning+p.at-Date.now();if(delay>0)await new Promise(r=>setTimeout(r,delay));await desktop.getByRole('button',{name:'Fisgar',exact:true}).click()}
+ await desktop.locator('dialog').getByRole('heading',{name:'4 / 4 acertos',exact:true}).waitFor({timeout:15000});
+ await desktop.screenshot({path:'world-screenshots/desktop-arcade.png'});
  assert.deepEqual(errors,[],'uncaught browser exceptions');
  console.log('World browser smoke: desktop, mobile, two users, live chat, photo feed, five rooms, shop and pet adoption passed.');
 }finally{await browser.close();await new Promise(r=>server.close(r));db0.close()}
