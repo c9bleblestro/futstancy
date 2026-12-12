@@ -51,13 +51,13 @@ async function roomAccess(db:Database,uid:string,room:string){
  return r?{id:room,name:r.title,kind:'home',owner:r.owner,decor:r.decor}:null;
 }
 async function profile(db:Database,uid:string,target:string){
- return db.prepare('SELECT p.*, (SELECT COUNT(*) FROM world_follows WHERE target=p.uid) followers,(SELECT COUNT(*) FROM world_follows WHERE uid=p.uid) following,(SELECT COUNT(*) FROM world_posts WHERE uid=p.uid) posts,EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=p.uid) followed, (SELECT COUNT(*) FROM world_visits WHERE owner=p.uid) visits FROM world_profiles p WHERE p.uid=? AND '+blocked).bind(uid,target,uid,uid).first();
+ return db.prepare('SELECT p.*, (SELECT json_object('id',d.id,'base',d.base,'color',d.color,'pattern',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status='approved') design, (SELECT COUNT(*) FROM world_follows WHERE target=p.uid) followers,(SELECT COUNT(*) FROM world_follows WHERE uid=p.uid) following,(SELECT COUNT(*) FROM world_posts WHERE uid=p.uid) posts,EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=p.uid) followed, (SELECT COUNT(*) FROM world_visits WHERE owner=p.uid) visits FROM world_profiles p WHERE p.uid=? AND '+blocked).bind(uid,target,uid,uid).first();
 }
 async function snapshot(db:Database,uid:string,room:string){
  const r=await roomAccess(db,uid,room);if(!r)return err('Quarto privado ou indisponível.',403);
  const now=Date.now();
  const [players,chat]=await Promise.all([
- db.prepare('SELECT p.uid,p.name,p.skin,p.hair,p.shirt,p.pants,s.x,s.y,s.emote,(SELECT kind FROM world_pet WHERE uid=p.uid AND visible=1) pet FROM world_presence s JOIN world_profiles p ON p.uid=s.uid WHERE s.room=? AND s.seen>? AND '+blocked+' ORDER BY s.seen DESC LIMIT 40').bind(room,now-30000,uid,uid).all(),
+ db.prepare('SELECT p.uid,p.name,p.skin,p.hair,p.shirt,p.pants,s.x,s.y,s.emote,(SELECT json_object('id',d.id,'base',d.base,'color',d.color,'pattern',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status='approved') design,(SELECT kind FROM world_pet WHERE uid=p.uid AND visible=1) pet FROM world_presence s JOIN world_profiles p ON p.uid=s.uid WHERE s.room=? AND s.seen>? AND '+blocked+' ORDER BY s.seen DESC LIMIT 40').bind(room,now-30000,uid,uid).all(),
  db.prepare('SELECT c.id,c.uid,p.name,c.body,c.created FROM world_chat c JOIN world_profiles p ON p.uid=c.uid WHERE c.room=? AND '+blocked+' ORDER BY c.id DESC LIMIT 35').bind(room,uid,uid).all()
  ]);
  return json({room:{...r,decor:JSON.parse(r.decor)},players:players.results,chat:chat.results.reverse()});
@@ -140,7 +140,7 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
  }
  if(op==='feed'){
   const page=int(body.page,0,100)??0;
-  const rows=await db.prepare('SELECT w.id,w.uid,w.body,w.room,w.created,(SELECT photo FROM world_post_photos WHERE post=w.id) photo,p.name,p.skin,p.hair,p.shirt,p.pants,(SELECT COUNT(*) FROM world_likes WHERE post=w.id) likes,EXISTS(SELECT 1 FROM world_likes WHERE post=w.id AND uid=?) liked,(SELECT COUNT(*) FROM world_comments WHERE post=w.id) comments FROM world_posts w JOIN world_profiles p ON p.uid=w.uid WHERE '+blocked+(body.following===true?' AND (w.uid=? OR EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=w.uid))':'')+' ORDER BY w.id DESC LIMIT 15 OFFSET ?').bind(...(body.following===true?[uid,uid,uid,uid,uid,page*15]:[uid,uid,uid,page*15])).all();return json({posts:rows.results});
+  const rows=await db.prepare('SELECT w.id,w.uid,w.body,w.room,w.created,(SELECT photo FROM world_post_photos WHERE post=w.id) photo,p.name,p.skin,p.hair,p.shirt,p.pants,(SELECT json_object('id',d.id,'base',d.base,'color',d.color,'pattern',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status='approved') design,(SELECT COUNT(*) FROM world_likes WHERE post=w.id) likes,EXISTS(SELECT 1 FROM world_likes WHERE post=w.id AND uid=?) liked,(SELECT COUNT(*) FROM world_comments WHERE post=w.id) comments FROM world_posts w JOIN world_profiles p ON p.uid=w.uid WHERE '+blocked+(body.following===true?' AND (w.uid=? OR EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=w.uid))':'')+' ORDER BY w.id DESC LIMIT 15 OFFSET ?').bind(...(body.following===true?[uid,uid,uid,uid,uid,page*15]:[uid,uid,uid,page*15])).all();return json({posts:rows.results});
  }
  if(op==='post'){
   const message=str(body.text,500),room=str(body.room,32),photo=photoData(body.photo);if(body.photo&&!photo)return err('Imagem inválida.');if(!message&&!photo)return err('Escreva uma publicação ou tire uma foto.');
