@@ -17,7 +17,7 @@ test('slash é /fut, prefixo S é apenas para mensagens normais',()=>{
   assert.equal(new Set(COMMANDS.map(c=>c.name)).size, COMMANDS.length);
   assert.deepEqual(COMMANDS.slice(1).map(c=>c.name), ['sincronizar','parar_sincronizacao','os','rpc']);
   assert.equal(COMMANDS[0].name,'fut');
-  assert.match(COMMAND_VERSION,/5\.9/);
+  assert.match(COMMAND_VERSION,/^v6\.0\.0-gamestancy-os$/);
   const names=COMMANDS[0].options.map(c=>c.name);
   for(const sub of ['ajuda','iniciar','obter','daily','pacote','colecao','artes','time','auto','escalar','desafiar','perfil','ranking','mercado','vender','comprar','cancelar'])
     assert.ok(names.includes(sub),sub+' ausente');
