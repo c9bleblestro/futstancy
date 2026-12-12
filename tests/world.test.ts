@@ -113,6 +113,10 @@ test('World community: pets, approved creator sales, events and moderator permis
  assert.equal((await q(a,'me')).data.coins,1430);
  assert.equal((await q(b,'me')).data.coins,1300);
  assert.equal((await q(b,'community')).data.owned.length,1);
+ assert.equal((await q(b,'design-equip',{id:d.id})).status,200);
+ assert.equal(JSON.parse((await q(b,'me')).data.me.design).id,d.id);
+ assert.equal((await q(b,'design-equip',{id:''})).status,200);
+ assert.equal((await q(b,'me')).data.me.design,null);
  const event={title:'Festival',description:'Evento social',room:'plaza',starts:Date.now()+86400000};
  assert.equal((await q(a,'staff-event',event)).status,403);
  assert.equal((await q(b,'staff-event',event,b)).status,200);
