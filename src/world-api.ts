@@ -1,8 +1,10 @@
+import {socialInit,socialApi} from './world-social.ts';
 import {communityGate,communityApi} from './world-community.ts';
 import type {Database} from './types.ts';
 import {account,start,daily} from './storage.ts';
 
 const schema=[
+ 'CREATE TABLE IF NOT EXISTS world_room_styles (owner TEXT PRIMARY KEY,floor INTEGER NOT NULL DEFAULT 0,wall INTEGER NOT NULL DEFAULT 0)',
  'CREATE TABLE IF NOT EXISTS world_games (id TEXT PRIMARY KEY,host TEXT NOT NULL,guest TEXT,board TEXT NOT NULL DEFAULT \'.........\',turn TEXT NOT NULL DEFAULT \'X\',status TEXT NOT NULL DEFAULT \'waiting\',winner TEXT,created INTEGER NOT NULL,updated INTEGER NOT NULL)',
  'CREATE INDEX IF NOT EXISTS world_games_status ON world_games(status,updated)',
  'CREATE TABLE IF NOT EXISTS world_stories (id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL,body TEXT NOT NULL,photo TEXT,created INTEGER NOT NULL)',
@@ -48,7 +50,9 @@ async function roomAccess(db:Database,uid:string,room:string){
  if(!room.startsWith('home:'))return null;
  const owner=userId(room.slice(5));if(!owner)return null;
  const r=await db.prepare('SELECT * FROM world_rooms WHERE owner=? AND (public=1 OR owner=?) AND NOT EXISTS(SELECT 1 FROM world_blocks WHERE (uid=? AND target=?) OR (uid=? AND target=?))').bind(owner,uid,owner,uid,uid,owner).first<{owner:string;title:string;public:number;decor:string}>();
- return r?{id:room,name:r.title,kind:'home',owner:r.owner,decor:r.decor}:null;
+ if(!r)return null;
+ const style=await db.prepare('SELECT floor,wall FROM world_room_styles WHERE owner=?').bind(owner).first<{floor:number;wall:number}>();
+ return {id:room,name:r.title,kind:'home',owner:r.owner,decor:r.decor,floor:style?.floor??0,wall:style?.wall??0};
 }
 async function profile(db:Database,uid:string,target:string){
  return db.prepare('SELECT p.*, (SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design, (SELECT COUNT(*) FROM world_follows WHERE target=p.uid) followers,(SELECT COUNT(*) FROM world_follows WHERE uid=p.uid) following,(SELECT COUNT(*) FROM world_posts WHERE uid=p.uid) posts,EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=p.uid) followed, (SELECT COUNT(*) FROM world_visits WHERE owner=p.uid) visits FROM world_profiles p WHERE p.uid=? AND '+blocked).bind(uid,target,uid,uid).first();
@@ -88,6 +92,8 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
   if(!await account(db,uid))await start(db,uid);
  }
  const me=await profile(db,uid,uid);if(!me)return err('Crie seu personagem primeiro.',409);
+ await socialInit(db);
+ const social=await socialApi(db,uid,body);if(social)return social;
  const community=await communityApi(db,uid,body,gate.staff);if(community)return community;
  if(op==='init'||op==='me'){
   const [owned,home,coins]=await Promise.all([db.prepare('SELECT item FROM world_owned WHERE uid=?').bind(uid).all<{item:string}>(),db.prepare('SELECT * FROM world_rooms WHERE owner=?').bind(uid).first(),account(db,uid)]);
@@ -133,8 +139,9 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
   const reserved=await db.prepare("SELECT item FROM world_listings WHERE seller=? AND status='active'").bind(uid).all<{item:string}>();
   const allowed=new Set([...free,...owned.results.map(r=>r.item).filter(i=>catalog.some(c=>c.id===i&&c.type==='furniture')&&!reserved.results.some(r=>r.item===i))]);
   const positions=new Set<string>(),used=new Set<string>(),decor=[];
-  for(const v of body.decor){if(!v||typeof v!=='object')return err('Item inválido.');const o=v as Record<string,unknown>;const item=str(o.item,20),x=int(o.x,0,9),y=int(o.y,0,9);if(!allowed.has(item)||x===null||y===null||positions.has(x+':'+y)||used.has(item))return err('Item indisponível ou posição ocupada.');positions.add(x+':'+y);used.add(item);decor.push({item,x,y});}
-  await db.prepare('UPDATE world_rooms SET title=?,public=?,decor=? WHERE owner=?').bind(title,body.public===true?1:0,JSON.stringify(decor),uid).run();return json({ok:true});
+  for(const v of body.decor){if(!v||typeof v!=='object')return err('Item inválido.');const o=v as Record<string,unknown>;const item=str(o.item,20),x=int(o.x,0,9),y=int(o.y,0,9);if(!allowed.has(item)||x===null||y===null||positions.has(x+':'+y)||used.has(item))return err('Item indisponível ou posição ocupada.');positions.add(x+':'+y);used.add(item);const rotation=int(o.rotation??0,0,1);if(rotation===null)return err('Rotação inválida.');decor.push({item,x,y,rotation});}
+  const floor=int(body.floor??0,0,5),wall=int(body.wall??0,0,5);if(floor===null||wall===null)return err('Acabamento inválido.');
+  await db.batch([db.prepare('UPDATE world_rooms SET title=?,public=?,decor=? WHERE owner=?').bind(title,body.public===true?1:0,JSON.stringify(decor),uid),db.prepare('INSERT INTO world_room_styles(owner,floor,wall) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET floor=excluded.floor,wall=excluded.wall').bind(uid,floor,wall)]);return json({ok:true});
  }
  if(op==='profile') {const target=userId(body.target)||uid;const p=await profile(db,uid,target);return p?json({profile:p}):err('Perfil indisponível.',404);}
  if(op==='profile-save'){
