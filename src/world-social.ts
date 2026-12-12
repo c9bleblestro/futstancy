@@ -67,8 +67,8 @@ export async function socialApi(db:Database,uid:string,body:Record<string,unknow
   if(!run||now-run.started<3500||now-run.started>60000||!Array.isArray(body.sequence)||JSON.stringify(body.sequence)!==run.sequence)return err('Resultado inválido ou tempo encerrado.',409);
   const day=new Date(now).toISOString().slice(0,10),reward=run.kind==='dance'?35:run.kind==='cafe'?30:25,nonce=crypto.randomUUID();
   const r=await db.batch([
-   db.prepare('UPDATE world_work SET finished=? WHERE uid=? AND token=? AND finished=0 AND COALESCE((SELECT total FROM world_work_history WHERE uid=? AND kind=? AND day=?),0)<8').bind(now,uid,token,uid,run.kind,day),
-   db.prepare('UPDATE users SET coins=coins+?,purchase_nonce=? WHERE user_id=? AND EXISTS(SELECT 1 FROM world_work WHERE uid=? AND token=? AND finished=?)').bind(reward,nonce,uid,uid,token,now),
+   db.prepare('UPDATE world_work SET finished=?,token=? WHERE uid=? AND token=? AND finished=0 AND COALESCE((SELECT total FROM world_work_history WHERE uid=? AND kind=? AND day=?),0)<8').bind(now,nonce,uid,token,uid,run.kind,day),
+   db.prepare('UPDATE users SET coins=coins+?,purchase_nonce=? WHERE user_id=? AND EXISTS(SELECT 1 FROM world_work WHERE uid=? AND token=? AND finished=?)').bind(reward,nonce,uid,uid,nonce,now),
    db.prepare('INSERT INTO world_work_history(uid,kind,day,total) SELECT ?,?,?,1 WHERE EXISTS(SELECT 1 FROM users WHERE user_id=? AND purchase_nonce=?) ON CONFLICT(uid,kind,day) DO UPDATE SET total=total+1').bind(uid,run.kind,day,uid,nonce)
   ]);return r[0].meta.changes&&r[1].meta.changes?json({ok:true,reward}):err('Atividade já concluída.',409);
  }
