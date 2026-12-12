@@ -170,3 +170,25 @@ test('World editor and paid jobs: persistent finishes, bounded token and one pay
  assert.equal((await q(a,'me')).data.coins,1530);
  }finally{sqlite.close()}
 });
+
+test('World Arcade: server scores timing, grants once, upgrades business and caps rewards',async()=>{
+ const {a,request:q,sqlite}=fixture();
+ try{
+ await q(a,'init',{name:'Alice'});
+ assert.equal((await q(a,'business-create',{name:'Aurora Kart',kind:'race'})).status,200);
+ assert.equal((await q(a,'business-create',{name:'Duplicate',kind:'race'})).status,409);
+ assert.equal((await q(a,'business-upgrade')).status,200);
+ assert.equal((await q(a,'business-state')).data.own.level,2);
+ const r=await q(a,'arcade-start',{kind:'race'});assert.equal(r.status,200);
+ assert.equal((await q(a,'arcade-start',{kind:'dance'})).status,429);
+ const run=r.data;
+ assert.equal((await q(a,'arcade-finish',{token:run.token,hits:run.plan})).status,409);
+ sqlite.prepare('UPDATE world_arcade SET started=? WHERE uid=?').run(Date.now()-run.duration,a);
+ const finish=await q(a,'arcade-finish',{token:run.token,hits:run.plan});
+ assert.equal(finish.status,200);assert.equal(finish.data.score,7);assert.equal(finish.data.reward,40);assert.equal(finish.data.bonus,4);
+ assert.equal((await q(a,'arcade-finish',{token:run.token,hits:run.plan})).status,409);
+ assert.equal((await q(a,'me')).data.coins,644);
+ assert.equal((await q(a,'arcade-rank',{kind:'race'})).data.ranking[0].score,7);
+ assert.equal((await q(a,'business-state')).data.own.earnings,4);
+ }finally{sqlite.close()}
+});
