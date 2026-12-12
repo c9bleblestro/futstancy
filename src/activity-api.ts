@@ -39,6 +39,15 @@ export async function activityApi(req:Request,env:Env){
   if(!response.ok||!/^image\/(jpeg|png|webp)(;|$)/i.test(type))return json({error:'Arte indisponível.'},404);
   return new Response(response.body,{headers:{'content-type':type,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}});
  }
+ if(path==='/activity/live'&&req.method==='GET'){
+  const protocols=(req.headers.get('sec-websocket-protocol')||'').split(',').map(x=>x.trim());
+  if(!env.WORLD_LIVE||protocols[0]!=='gw-v1'||protocols.length!==2)return json({error:'Conexão indisponível.'},503);
+  const uid=await identity(new Request(req.url,{headers:{authorization:'Bearer '+protocols[1]}}),env);if(!uid)return json({error:'Sessão inválida.'},401);
+  const room=new URL(req.url).searchParams.get('room')||'';
+  if(!/^(plaza|cafe|club|mall|garden|home:\d{15,22})$/.test(room))return json({error:'Sala inválida.'},400);
+  const access=await worldApi(env.DB,uid,{op:'sync',room},env.WORLD_STAFF_IDS);if(!access.ok)return access;
+  return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(room)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1'}}));
+ }
  if(req.method!=='POST')return json({error:'Método inválido.'},405);
  if(!req.headers.get('content-type')?.includes('application/json'))return json({error:'Formato inválido.'},415);
  const limit=path==='/activity/world'?52000:8192;
@@ -62,7 +71,13 @@ export async function activityApi(req:Request,env:Env){
  }
  const uid=await identity(req,env);if(!uid)return json({error:'Sessão expirada. Reabra a Activity.'},401);
  const db=env.DB;
- if(path==='/activity/world')return worldApi(db,uid,body,env.WORLD_STAFF_IDS);
+ if(path==='/activity/world'){
+  const result=await worldApi(db,uid,body,env.WORLD_STAFF_IDS);
+  if(result.ok&&env.WORLD_LIVE&&['join','move','chat'].includes(body.op)&&typeof body.room==='string'){
+   try{await env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(body.room)).fetch(new Request('https://world.internal/signal',{method:'POST'}))}catch{/* polling fallback */}
+  }
+  return result;
+ }
  const page=Number.isInteger(body.page)?Math.max(0,Math.min(100,body.page)):0;
  if(path==='/activity/state'){
   const me=await account(db,uid),theme=await getTheme(db,uid);
