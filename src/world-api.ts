@@ -102,7 +102,8 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
   const same=old?.room===room;
   const solid=obstacles(access.kind,access.decor);
   if(op==='move'&&same&&x!==null&&y!==null&&!reachable({x:old.x,y:old.y},{x,y},solid))return err('Caminho bloqueado por mobiliário.',409);
-  const spawn=Array.from({length:100},(_,i)=>({x:i%10,y:Math.floor(i/10)})).sort((a,b)=>Math.abs(a.x-5)+Math.abs(a.y-8)-Math.abs(b.x-5)-Math.abs(b.y-8)).find(p=>!solid.some(s=>s.x===p.x&&s.y===p.y))||{x:5,y:8};
+  const occupied=op==='join'?(await db.prepare('SELECT x,y FROM world_presence WHERE room=? AND uid<>? AND seen>?').bind(room,uid,now-30000).all<Cell>()).results:[];
+  const spawn=Array.from({length:100},(_,i)=>({x:i%10,y:Math.floor(i/10)})).sort((a,b)=>Math.abs(a.x-5)+Math.abs(a.y-8)-Math.abs(b.x-5)-Math.abs(b.y-8)).find(p=>![...solid,...occupied].some(s=>s.x===p.x&&s.y===p.y))||{x:5,y:8};
   const keep=same&&!solid.some(s=>s.x===old.x&&s.y===old.y);
   if(op!=='join'&&!same)return err('Entre na sala primeiro.',409);
   const requested=['idle','dance','wave','sit'].includes(String(body.emote))?String(body.emote):null;
