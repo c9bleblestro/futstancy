@@ -47,3 +47,31 @@ test('World persists social interactions, real room presence, ownership and priv
  assert.equal((await q(b,'report',{target:a,reason:'Teste de denúncia'})).status,200);
  }finally{sqlite.close();}
 });
+
+test('World release: stories expire, invalid photos fail and furniture transfers atomically',async()=>{
+ const {a,b,request:q,sqlite}=fixture();
+ try{
+ await q(a,'init',{name:'A'});await q(b,'init',{name:'B'});
+ assert.equal((await q(a,'story-add',{text:'Meu momento'})).status,200);
+ const story=(await q(b,'stories')).data.stories[0];assert.equal(story.body,'Meu momento');
+ assert.equal((await q(b,'story-delete',{id:story.id})).status,200);
+ assert.equal((await q(b,'stories')).data.stories.length,1);
+ sqlite.exec('UPDATE world_stories SET created=0');
+ assert.equal((await q(b,'stories')).data.stories.length,0);
+ assert.equal((await q(a,'post',{photo:'data:image/svg+xml;base64,PHN2Zz4='})).status,400);
+ assert.equal((await q(a,'purchase',{item:'sofa'})).status,200);
+ assert.equal((await q(a,'room-save',{title:'Meu loft',public:true,decor:[{item:'sofa',x:4,y:4}]})).status,200);
+ assert.equal((await q(a,'market-list',{item:'sofa',price:400})).status,409);
+ assert.equal((await q(a,'room-save',{title:'Meu loft',public:true,decor:[]})).status,200);
+ assert.equal((await q(a,'market-list',{item:'sofa',price:400})).status,200);
+ assert.equal((await q(a,'room-save',{title:'Meu loft',public:true,decor:[{item:'sofa',x:4,y:4}]})).status,400);
+ const listing=(await q(b,'market')).data.listings[0];
+ assert.equal((await q(a,'market-buy',{id:listing.id})).status,409);
+ assert.equal((await q(b,'market-buy',{id:listing.id})).status,200);
+ assert.equal((await q(b,'market-buy',{id:listing.id})).status,409);
+ assert.deepEqual((await q(a,'me')).data.owned,[]);
+ assert.deepEqual((await q(b,'me')).data.owned,['sofa']);
+ assert.equal((await q(a,'me')).data.coins,1580);
+ assert.equal((await q(b,'me')).data.coins,1100);
+ }finally{sqlite.close();}
+});
