@@ -114,7 +114,7 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
  }
  if(op==='profile') {const target=userId(body.target)||uid;const p=await profile(db,uid,target);return p?json({profile:p}):err('Perfil indisponível.',404);}
  if(op==='profile-save'){
-  const name=str(body.name,32),bio=str(body.bio,180),skin=int(body.skin,0,4),hair=int(body.hair,0,4),shirt=int(body.shirt,0,5),pants=int(body.pants,0,3);
+  const name=str(body.name,32),bio=str(body.bio,180),skin=int(body.skin,0,7),hair=int(body.hair,0,15),shirt=int(body.shirt,0,5),pants=int(body.pants,0,3);
   if(!name||skin===null||hair===null||shirt===null||pants===null)return err('Aparência inválida.');
   const owned=await db.prepare('SELECT item FROM world_owned WHERE uid=?').bind(uid).all<{item:string}>();
   const items=new Set(owned.results.map(r=>r.item));
