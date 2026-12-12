@@ -1,3 +1,4 @@
+import {mountWorld} from './world.js';
 import {DiscordSDK} from '@discord/embedded-app-sdk';
 const root=document.getElementById('app');
 const proxy='/.proxy';
@@ -80,12 +81,13 @@ function render(){
  document.body.style.setProperty('--accent',themes[state?.theme]||themes.midnight);
  if(!state?.me){root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Seu universo começa aqui</h1><p>Crie seu clube e receba 1.500 coins e 11 cartas.</p>'+button('Criar clube','start','',true)+'</main>';return;}
  const views={home,bank,football,album,universe,market,arena,settings};
- root.innerHTML='<main class="shell'+(busy?' busy':'')+'"><header><div class="header-left"><div class="avatar">'+esc((user?.name||"G").slice(0,1).toUpperCase())+'</div><div><div class="brand">GAMESTANCY OS</div><div class="header-name">'+esc(user?.name||"Jogador")+'</div></div></div><button class="wallet" data-op="nav" data-page="bank">'+icon("coin")+' '+fmt(state.me.coins)+'</button></header>'+(notice?'<div class="notice" role="status">'+esc(notice)+'</div>':'')+(views[screen]||home)()+nav()+'</main>';
+ root.innerHTML='<main class="shell'+(busy?' busy':'')+'"><header><div class="header-left"><div class="avatar">'+esc((user?.name||"G").slice(0,1).toUpperCase())+'</div><div><div class="brand">GAMESTANCY OS</div><div class="header-name">'+esc(user?.name||"Jogador")+'</div></div></div><button data-op="world" class="primary">Voltar ao World</button><button class="wallet" data-op="nav" data-page="bank">'+icon("coin")+' '+fmt(state.me.coins)+'</button></header>'+(notice?'<div class="notice" role="status">'+esc(notice)+'</div>':'')+(views[screen]||home)()+nav()+'</main>';
 }
 root.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement)e.target.hidden=true;},true);
 root.addEventListener('click',async e=>{
  const el=e.target.closest('button[data-op]');if(!el||busy||el.disabled)return;
  const op=el.dataset.op;
+ if(op==='world'){await showWorld();return;}
  if(op==='nav'){screen=el.dataset.page;tab='drops';page=0;}
  else if(op==='tab'){tab=el.dataset.tab;page=0;}
  else if(op==='page'){page=Math.max(0,page+Number(el.dataset.delta));}
@@ -104,6 +106,11 @@ root.addEventListener('click',async e=>{
  try{if(!navigation){await api('action',body);notice='Operação concluída.';}await refresh();}catch(err){notice=err.message;try{await refresh();}catch{}}
  finally{busy=false;render();}
 });
+async function showWorld(){
+ root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Gamestancy World</h1><p>Entrando na cidade...</p></main>';
+ try{await mountWorld(root,api,user,()=>{screen='home';notice='';refresh().then(render).catch(e=>{root.textContent=e.message;});});}
+ catch(e){root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Gamestancy World</h1><p>'+esc(e.message||'Não foi possível entrar no mundo.')+'</p><button data-op="world" class="primary">Tentar novamente</button><button id="legacy-fallback">Abrir futebol e OS</button></main>';document.getElementById('legacy-fallback').onclick=()=>refresh().then(render).catch(err=>{root.textContent=err.message;});}
+}
 async function boot(){
  try{
   if(!new URLSearchParams(location.search).has('frame_id'))throw Error('Abra pelo menu de Atividades do Discord.');
@@ -113,7 +120,7 @@ async function boot(){
   const {code}=await sdk.commands.authorize({client_id:config.clientId,response_type:'code',state:crypto.randomUUID(),prompt:'none',scope:['identify']});
   const auth=await api('token',{code});
   await sdk.commands.authenticate({access_token:auth.access_token});
-  session=auth.session;user=auth.user;await refresh();render();
+  session=auth.session;user=auth.user;await showWorld();
  }catch(err){root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Gamestancy OS</h1><p>'+esc(err.message||'Não foi possível conectar.')+'</p><button id="retry">Tentar novamente</button></main>';document.getElementById('retry').onclick=()=>location.reload();}
 }
 boot();
