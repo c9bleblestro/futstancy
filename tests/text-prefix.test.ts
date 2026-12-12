@@ -139,3 +139,5 @@ test('comando inválido é silencioso e argumentos ausentes retornam orientaçã
   assert.match(await wrong.text(),/Uso correto/);
   db.client.close();
 });
+
+test('OS abre também pelo prefixo S',()=>{assert.deepEqual(parseTextPrefix('Sos'),{name:'os',options:[]});});

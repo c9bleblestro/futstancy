@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {COMMANDS,COMMAND_ROOT} from '../src/commands.ts';
+import {COMMANDS,COMMAND_ROOT,COMMAND_VERSION} from '../src/commands.ts';
 import {handleInteraction} from '../src/handler.ts';
 import {handleAdminSync,isAdministrator,isAdminSyncName} from '../src/admin-sync.ts';
 import type {Database,Env,Interaction} from '../src/types.ts';
@@ -45,8 +45,10 @@ const stringify=(response:any)=>JSON.stringify(response.data.components);
 test('dois novos comandos slash são administrativos, /fut e prefixo S continuam os mesmos',()=>{
   assert.equal(COMMAND_ROOT,'fut');
   assert.equal(COMMANDS[0].name,'fut');
-  assert.deepEqual(COMMANDS.slice(1).map(c=>c.name),['sincronizar','parar_sincronizacao']);
-  for(const command of COMMANDS.slice(1)){
+  const adminCommands=COMMANDS.filter(c=>isAdminSyncName(c.name));
+  assert.deepEqual(adminCommands.map(c=>c.name),['sincronizar','parar_sincronizacao']);
+  assert.ok(COMMANDS.some(c=>c.name==='os'));
+  for(const command of adminCommands){
     assert.equal(command.default_member_permissions,'8');
     assert.equal(command.type,1);
   }
@@ -82,7 +84,7 @@ test('sincronizar registra slash comandos em uma única chamada, sem publicar lo
   assert.match(called[0].url,/\/applications\/1514849502018928793\/commands$/);
   assert.equal(called[0].body[0].name,'fut');
   assert.equal(called[0].body[1].name,'sincronizar');
-  assert.equal(b.settings.get('commands_version')?.startsWith('v5.9.4'),true);
+  assert.equal(b.settings.get('commands_version'),COMMAND_VERSION);
   assert.ok(b.settings.has('admin_commands_sync_last_ms'));
   assert.ok(!stringify(response).includes('@everyone'));
   const again=await handleAdminSync(session('sincronizar'),env(b.DB),request) as any;

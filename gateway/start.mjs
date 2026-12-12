@@ -3,7 +3,7 @@ import { Client, Events, GatewayIntentBits, Routes } from 'discord.js';
 const token=process.env.DISCORD_BOT_TOKEN?.trim();
 const sharedSecret=process.env.PREFIX_GATEWAY_SECRET?.trim();
 const workerEndpoint=process.env.FUTSTANCY_WORKER_URL?.trim();
-const known=new Set(['ajuda','iniciar','obter','daily','pacote','colecao','artes','time','auto',
+const known=new Set(['os','ajuda','iniciar','obter','daily','pacote','colecao','artes','time','auto',
   'escalar','desafiar','perfil','ranking','mercado','vender','comprar','cancelar']);
 function normalize(v){return v.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
 function looksLikeCommand(content){
