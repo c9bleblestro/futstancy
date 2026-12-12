@@ -13,7 +13,7 @@ function fixture(){
   prepare(sql){let args:(string|number|null)[]=[];const s:Statement={bind(...v){args=v;return s;},async first<T>(){return (sqlite.prepare(sql).get(...args)??null) as T|null;},async all<T>(){return {results:sqlite.prepare(sql).all(...args) as T[]};},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}};}};return s;},
   async batch(stmts){sqlite.exec('BEGIN');try{const result=[];for(const s of stmts)result.push(await s.run());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}}
  };
- const request=async(uid:string,op:string,body:Record<string,unknown>={})=>{const r=await worldApi(db,uid,{op,...body});return {status:r.status,data:await r.json() as any};};
+ const request=async(uid:string,op:string,body:Record<string,unknown>={},staffIds?:string)=>{const r=await worldApi(db,uid,{op,...body},staffIds);return {status:r.status,data:await r.json() as any};};
  return {a,b,request,sqlite};
 }
 test('World persists social interactions, real room presence, ownership and privacy',async()=>{
@@ -88,4 +88,43 @@ test('World Game Center: only participants can move, turns are enforced, win is 
  assert.equal(g.status,'finished');assert.equal(g.winner,a);
  assert.equal((await q(b,'game-move',{id,cell:5})).status,409);
  }finally{sqlite.close();}
+});
+
+test('World community: pets, approved creator sales, events and moderator permissions',async()=>{
+ const {a,b,request:q,sqlite}=fixture();
+ try{
+ await q(a,'init',{name:'A'});await q(b,'init',{name:'B'});
+ assert.equal((await q(a,'pet-adopt',{kind:'cat',name:'Mochi'})).status,200);
+ assert.equal((await q(a,'pet-adopt',{kind:'dog',name:'Puff'})).status,409);
+ assert.equal((await q(a,'pet-care')).status,200);
+ assert.equal((await q(a,'pet-care')).status,409);
+ assert.equal((await q(a,'join',{room:'plaza'})).data.players[0].pet,'cat');
+ assert.equal((await q(a,'me')).data.coins,1250);
+ assert.equal((await q(a,'brand-save',{name:'Mochi Studio'})).status,200);
+ assert.equal((await q(a,'design-submit',{name:'Hoodie',base:'hoodie',color:2,pattern:1,price:200})).status,200);
+ const d=(await q(a,'community')).data.designs[0];
+ assert.equal((await q(b,'design-catalog')).data.designs.length,0);
+ assert.equal((await q(a,'staff-design',{id:d.id,on:true})).status,403);
+ assert.equal((await q(a,'staff-design',{id:d.id,on:true},b)).status,403);
+ assert.equal((await q(b,'staff-design',{id:d.id,on:true},b)).status,200);
+ assert.equal((await q(b,'design-catalog')).data.designs.length,1);
+ assert.equal((await q(b,'design-buy',{id:d.id})).status,200);
+ assert.equal((await q(b,'design-buy',{id:d.id})).status,409);
+ assert.equal((await q(a,'me')).data.coins,1430);
+ assert.equal((await q(b,'me')).data.coins,1300);
+ assert.equal((await q(b,'community')).data.owned.length,1);
+ const event={title:'Festival',description:'Evento social',room:'plaza',starts:Date.now()+86400000};
+ assert.equal((await q(a,'staff-event',event)).status,403);
+ assert.equal((await q(b,'staff-event',event,b)).status,200);
+ const e=(await q(a,'events')).data.events[0];
+ assert.equal((await q(a,'event-rsvp',{id:e.id,on:true})).status,200);
+ assert.equal((await q(b,'events')).data.events[0].attendees,1);
+ assert.equal((await q(b,'report',{target:a,reason:'Teste'})).status,200);
+ assert.equal((await q(a,'staff-queue')).status,403);
+ const r=(await q(b,'staff-queue',{},b)).data.reports[0];
+ assert.equal((await q(b,'staff-review',{id:r.id,decision:'suspend'},b)).status,200);
+ assert.equal((await q(a,'me')).status,403);
+ assert.equal((await q(b,'staff-unsuspend',{target:a},b)).status,200);
+ assert.equal((await q(a,'me')).status,200);
+ }finally{sqlite.close()}
 });
