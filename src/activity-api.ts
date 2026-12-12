@@ -73,7 +73,7 @@ export async function activityApi(req:Request,env:Env){
  const db=env.DB;
  if(path==='/activity/world'){
   const result=await worldApi(db,uid,body,env.WORLD_STAFF_IDS);
-  if(result.ok&&env.WORLD_LIVE&&['join','move','chat'].includes(body.op)&&typeof body.room==='string'){
+  if(result.ok&&env.WORLD_LIVE&&(['join','move','chat','interact'].includes(body.op)||(body.op==='sync'&&typeof body.emote==='string'))&&typeof body.room==='string'){
    try{await env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(body.room)).fetch(new Request('https://world.internal/signal',{method:'POST'}))}catch{/* polling fallback */}
   }
   return result;
