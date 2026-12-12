@@ -134,3 +134,39 @@ test('World community: pets, approved creator sales, events and moderator permis
  assert.equal((await q(a,'me')).status,200);
  }finally{sqlite.close()}
 });
+
+test('World social: mutual-follow messages, privacy, search and notifications',async()=>{
+ const {a,b,request:q,sqlite}=fixture();
+ try{
+ await q(a,'init',{name:'Alice'});await q(b,'init',{name:'Bruno'});
+ assert.equal((await q(a,'dm-send',{target:b,text:'Oi'})).status,403);
+ await q(a,'follow',{target:b,on:true});await q(b,'follow',{target:a,on:true});
+ assert.equal((await q(a,'dm-send',{target:b,text:'Olá Bruno'})).status,200);
+ assert.equal((await q(b,'dm-inbox')).data.people[0].unread,1);
+ assert.equal((await q(b,'dm-thread',{target:a})).data.messages[0].body,'Olá Bruno');
+ assert.equal((await q(b,'dm-inbox')).data.people[0].unread,0);
+ assert.equal((await q(b,'notifications')).data.notifications[0].kind,'message');
+ assert.equal((await q(a,'search-people',{query:'bru'})).data.people[0].uid,b);
+ await q(b,'preferences-save',{dm:false,notifications:false});
+ assert.equal((await q(a,'dm-send',{target:b,text:'Oi novamente'})).status,403);
+ await q(b,'block',{target:a,on:true});
+ assert.equal((await q(a,'search-people',{query:'bru'})).data.people.length,0);
+ }finally{sqlite.close()}
+});
+test('World editor and paid jobs: persistent finishes, bounded token and one payout',async()=>{
+ const {a,request:q,sqlite}=fixture();
+ try{
+ await q(a,'init',{name:'Alice'});
+ assert.equal((await q(a,'room-save',{title:'Loft',public:true,floor:4,wall:3,decor:[{item:'bed',x:1,y:1,rotation:1}]})).status,200);
+ const home=(await q(a,'join',{room:'home:'+a})).data.room;
+ assert.equal(home.floor,4);assert.equal(home.wall,3);assert.equal(home.decor[0].rotation,1);
+ assert.equal((await q(a,'room-save',{title:'Loft',public:true,floor:99,decor:[]})).status,400);
+ const run=(await q(a,'work-start',{kind:'cafe'})).data;
+ assert.equal((await q(a,'work-finish',{token:run.token,sequence:run.sequence})).status,409);
+ sqlite.prepare('UPDATE world_work SET started=? WHERE uid=?').run(Date.now()-5000,a);
+ assert.equal((await q(a,'work-finish',{token:run.token,sequence:[]})).status,409);
+ assert.equal((await q(a,'work-finish',{token:run.token,sequence:run.sequence})).status,200);
+ assert.equal((await q(a,'work-finish',{token:run.token,sequence:run.sequence})).status,409);
+ assert.equal((await q(a,'me')).data.coins,1530);
+ }finally{sqlite.close()}
+});
