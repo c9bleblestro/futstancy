@@ -75,3 +75,17 @@ test('World release: stories expire, invalid photos fail and furniture transfers
  assert.equal((await q(b,'me')).data.coins,1100);
  }finally{sqlite.close();}
 });
+
+test('World Game Center: only participants can move, turns are enforced, win is persisted',async()=>{
+ const {a,b,request:q,sqlite}=fixture();
+ try{await q(a,'init',{name:'A'});await q(b,'init',{name:'B'});
+ const id=(await q(a,'game-create')).data.id;assert.ok(id);
+ assert.equal((await q(a,'game-join',{id})).status,409);
+ assert.equal((await q(b,'game-join',{id})).status,200);
+ assert.equal((await q(b,'game-move',{id,cell:0})).status,409);
+ for(const [uid,cell] of [[a,0],[b,3],[a,1],[b,4],[a,2]] as const)assert.equal((await q(uid,'game-move',{id,cell})).status,200);
+ const g=(await q(b,'games')).data.games.find((g:any)=>g.id===id);
+ assert.equal(g.status,'finished');assert.equal(g.winner,a);
+ assert.equal((await q(b,'game-move',{id,cell:5})).status,409);
+ }finally{sqlite.close();}
+});
