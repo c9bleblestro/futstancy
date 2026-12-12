@@ -1,3 +1,4 @@
+import {communityGate,communityApi} from './world-community.ts';
 import type {Database} from './types.ts';
 import {account,start,daily} from './storage.ts';
 
@@ -56,13 +57,14 @@ async function snapshot(db:Database,uid:string,room:string){
  const r=await roomAccess(db,uid,room);if(!r)return err('Quarto privado ou indisponível.',403);
  const now=Date.now();
  const [players,chat]=await Promise.all([
- db.prepare('SELECT p.uid,p.name,p.skin,p.hair,p.shirt,p.pants,s.x,s.y,s.emote FROM world_presence s JOIN world_profiles p ON p.uid=s.uid WHERE s.room=? AND s.seen>? AND '+blocked+' ORDER BY s.seen DESC LIMIT 40').bind(room,now-30000,uid,uid).all(),
+ db.prepare('SELECT p.uid,p.name,p.skin,p.hair,p.shirt,p.pants,s.x,s.y,s.emote,(SELECT kind FROM world_pet WHERE uid=p.uid AND visible=1) pet FROM world_presence s JOIN world_profiles p ON p.uid=s.uid WHERE s.room=? AND s.seen>? AND '+blocked+' ORDER BY s.seen DESC LIMIT 40').bind(room,now-30000,uid,uid).all(),
  db.prepare('SELECT c.id,c.uid,p.name,c.body,c.created FROM world_chat c JOIN world_profiles p ON p.uid=c.uid WHERE c.room=? AND '+blocked+' ORDER BY c.id DESC LIMIT 35').bind(room,uid,uid).all()
  ]);
  return json({room:{...r,decor:JSON.parse(r.decor)},players:players.results,chat:chat.results.reverse()});
 }
-export async function worldApi(db:Database,uid:string,body:Record<string,unknown>){
+export async function worldApi(db:Database,uid:string,body:Record<string,unknown>,staffIds?:string){
  await init(db);
+ const gate=await communityGate(db,uid,body.op,staffIds);if(gate.denied)return gate.denied;
  const op=body.op,now=Date.now();
  if(op==='init'){
   const name=str(body.name,32)||'Jogador';
@@ -70,6 +72,7 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
   if(!await account(db,uid))await start(db,uid);
  }
  const me=await profile(db,uid,uid);if(!me)return err('Crie seu personagem primeiro.',409);
+ const community=await communityApi(db,uid,body,gate.staff);if(community)return community;
  if(op==='init'||op==='me'){
   const [owned,home,coins]=await Promise.all([db.prepare('SELECT item FROM world_owned WHERE uid=?').bind(uid).all<{item:string}>(),db.prepare('SELECT * FROM world_rooms WHERE owner=?').bind(uid).first(),account(db,uid)]);
   return json({me,home,coins:coins?.coins??0,owned:owned.results.map(x=>x.item),catalog,rooms:publicRooms});
