@@ -62,7 +62,7 @@ export async function activityApi(req:Request,env:Env){
  }
  const uid=await identity(req,env);if(!uid)return json({error:'Sessão expirada. Reabra a Activity.'},401);
  const db=env.DB;
- if(path==='/activity/world')return worldApi(db,uid,body);
+ if(path==='/activity/world')return worldApi(db,uid,body,env.WORLD_STAFF_IDS);
  const page=Number.isInteger(body.page)?Math.max(0,Math.min(100,body.page)):0;
  if(path==='/activity/state'){
   const me=await account(db,uid),theme=await getTheme(db,uid);
