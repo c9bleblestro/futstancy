@@ -1,3 +1,4 @@
+import {arcadeApi} from './world-arcade.ts';
 import {socialInit,socialApi} from './world-social.ts';
 import {communityGate,communityApi} from './world-community.ts';
 import type {Database} from './types.ts';
@@ -94,6 +95,7 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
  }
  const me=await profile(db,uid,uid);if(!me)return err('Crie seu personagem primeiro.',409);
  await socialInit(db);
+ const arcade=await arcadeApi(db,uid,body);if(arcade)return arcade;
  const social=await socialApi(db,uid,body);if(social)return social;
  const community=await communityApi(db,uid,body,gate.staff);if(community)return community;
  if(op==='init'||op==='me'){
