@@ -4,6 +4,7 @@ import type {Database} from './types.ts';
 import {account,start,daily} from './storage.ts';
 
 const schema=[
+ 'CREATE TABLE IF NOT EXISTS world_avatar_details (uid TEXT PRIMARY KEY,body INTEGER NOT NULL DEFAULT 0,shoes INTEGER NOT NULL DEFAULT 0,accessory INTEGER NOT NULL DEFAULT 0,expression INTEGER NOT NULL DEFAULT 0)',
  'CREATE TABLE IF NOT EXISTS world_room_styles (owner TEXT PRIMARY KEY,floor INTEGER NOT NULL DEFAULT 0,wall INTEGER NOT NULL DEFAULT 0)',
  'CREATE TABLE IF NOT EXISTS world_games (id TEXT PRIMARY KEY,host TEXT NOT NULL,guest TEXT,board TEXT NOT NULL DEFAULT \'.........\',turn TEXT NOT NULL DEFAULT \'X\',status TEXT NOT NULL DEFAULT \'waiting\',winner TEXT,created INTEGER NOT NULL,updated INTEGER NOT NULL)',
  'CREATE INDEX IF NOT EXISTS world_games_status ON world_games(status,updated)',
@@ -55,7 +56,7 @@ async function roomAccess(db:Database,uid:string,room:string){
  return {id:room,name:r.title,kind:'home',owner:r.owner,decor:r.decor,floor:style?.floor??0,wall:style?.wall??0};
 }
 async function profile(db:Database,uid:string,target:string){
- return db.prepare('SELECT p.*, (SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design, (SELECT COUNT(*) FROM world_follows WHERE target=p.uid) followers,(SELECT COUNT(*) FROM world_follows WHERE uid=p.uid) following,(SELECT COUNT(*) FROM world_posts WHERE uid=p.uid) posts,EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=p.uid) followed, (SELECT COUNT(*) FROM world_visits WHERE owner=p.uid) visits FROM world_profiles p WHERE p.uid=? AND '+blocked).bind(uid,target,uid,uid).first();
+ return db.prepare('SELECT p.*, COALESCE((SELECT json_object(\'body\',g.body,\'shoes\',g.shoes,\'accessory\',g.accessory,\'expression\',g.expression) FROM world_avatar_details g WHERE g.uid=p.uid),\'{}\') gear, (SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design, (SELECT COUNT(*) FROM world_follows WHERE target=p.uid) followers,(SELECT COUNT(*) FROM world_follows WHERE uid=p.uid) following,(SELECT COUNT(*) FROM world_posts WHERE uid=p.uid) posts,EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=p.uid) followed, (SELECT COUNT(*) FROM world_visits WHERE owner=p.uid) visits FROM world_profiles p WHERE p.uid=? AND '+blocked).bind(uid,target,uid,uid).first();
 }
 type Cell={x:number;y:number};
 const roomObstacles:Record<string,number[][]>={
@@ -77,7 +78,7 @@ async function snapshot(db:Database,uid:string,room:string){
  const r=await roomAccess(db,uid,room);if(!r)return err('Quarto privado ou indisponível.',403);
  const now=Date.now();
  const [players,chat]=await Promise.all([
- db.prepare('SELECT p.uid,p.name,p.skin,p.hair,p.shirt,p.pants,s.x,s.y,s.emote,(SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design,(SELECT kind FROM world_pet WHERE uid=p.uid AND visible=1) pet FROM world_presence s JOIN world_profiles p ON p.uid=s.uid WHERE s.room=? AND s.seen>? AND '+blocked+' ORDER BY s.seen DESC LIMIT 40').bind(room,now-30000,uid,uid).all(),
+ db.prepare('SELECT p.uid,p.name,p.skin,p.hair,p.shirt,p.pants,COALESCE((SELECT json_object(\'body\',g.body,\'shoes\',g.shoes,\'accessory\',g.accessory,\'expression\',g.expression) FROM world_avatar_details g WHERE g.uid=p.uid),\'{}\') gear,s.x,s.y,s.emote,(SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design,(SELECT kind FROM world_pet WHERE uid=p.uid AND visible=1) pet FROM world_presence s JOIN world_profiles p ON p.uid=s.uid WHERE s.room=? AND s.seen>? AND '+blocked+' ORDER BY s.seen DESC LIMIT 40').bind(room,now-30000,uid,uid).all(),
  db.prepare('SELECT c.id,c.uid,p.name,c.body,c.created FROM world_chat c JOIN world_profiles p ON p.uid=c.uid WHERE c.room=? AND '+blocked+' ORDER BY c.id DESC LIMIT 35').bind(room,uid,uid).all()
  ]);
  return json({room:{...r,decor:JSON.parse(r.decor),blocked:obstacles(r.kind,r.decor)},players:players.results,chat:chat.results.reverse()});
@@ -150,7 +151,8 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
   const owned=await db.prepare('SELECT item FROM world_owned WHERE uid=?').bind(uid).all<{item:string}>();
   const items=new Set(owned.results.map(r=>r.item));
   if((shirt>2&&!items.has('shirt-'+shirt))||(pants>2&&!items.has('pants-'+pants)))return err('Roupa não adquirida.');
-  await db.prepare('UPDATE world_profiles SET name=?,bio=?,skin=?,hair=?,shirt=?,pants=? WHERE uid=?').bind(name,bio,skin,hair,shirt,pants,uid).run();return json({ok:true});
+  const bodyType=int(body.bodyType??0,0,1),shoes=int(body.shoes??0,0,9),accessory=int(body.accessory??0,0,19),expression=int(body.expression??0,0,11);if(bodyType===null||shoes===null||accessory===null||expression===null)return err('Acessório inválido.');
+  await db.batch([db.prepare('UPDATE world_profiles SET name=?,bio=?,skin=?,hair=?,shirt=?,pants=? WHERE uid=?').bind(name,bio,skin,hair,shirt,pants,uid),db.prepare('INSERT INTO world_avatar_details(uid,body,shoes,accessory,expression) VALUES(?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET body=excluded.body,shoes=excluded.shoes,accessory=excluded.accessory,expression=excluded.expression').bind(uid,bodyType,shoes,accessory,expression)]);return json({ok:true});
  }
  if(op==='follow'||op==='block'){
   const target=userId(body.target);if(!target||target===uid)return err('Perfil inválido.');
@@ -168,7 +170,7 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
  }
  if(op==='feed'){
   const page=int(body.page,0,100)??0;
-  const rows=await db.prepare('SELECT w.id,w.uid,w.body,w.room,w.created,(SELECT photo FROM world_post_photos WHERE post=w.id) photo,p.name,p.skin,p.hair,p.shirt,p.pants,(SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design,(SELECT COUNT(*) FROM world_likes WHERE post=w.id) likes,EXISTS(SELECT 1 FROM world_likes WHERE post=w.id AND uid=?) liked,(SELECT COUNT(*) FROM world_comments WHERE post=w.id) comments FROM world_posts w JOIN world_profiles p ON p.uid=w.uid WHERE '+blocked+(body.following===true?' AND (w.uid=? OR EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=w.uid))':'')+' ORDER BY w.id DESC LIMIT 15 OFFSET ?').bind(...(body.following===true?[uid,uid,uid,uid,uid,page*15]:[uid,uid,uid,page*15])).all();return json({posts:rows.results});
+  const rows=await db.prepare('SELECT w.id,w.uid,w.body,w.room,w.created,(SELECT photo FROM world_post_photos WHERE post=w.id) photo,p.name,p.skin,p.hair,p.shirt,p.pants,COALESCE((SELECT json_object(\'body\',g.body,\'shoes\',g.shoes,\'accessory\',g.accessory,\'expression\',g.expression) FROM world_avatar_details g WHERE g.uid=p.uid),\'{}\') gear,(SELECT json_object(\'id\',d.id,\'base\',d.base,\'color\',d.color,\'pattern\',d.pattern) FROM world_equipped_design e JOIN world_designs d ON d.id=e.design WHERE e.uid=p.uid AND d.status=\'approved\') design,(SELECT COUNT(*) FROM world_likes WHERE post=w.id) likes,EXISTS(SELECT 1 FROM world_likes WHERE post=w.id AND uid=?) liked,(SELECT COUNT(*) FROM world_comments WHERE post=w.id) comments FROM world_posts w JOIN world_profiles p ON p.uid=w.uid WHERE '+blocked+(body.following===true?' AND (w.uid=? OR EXISTS(SELECT 1 FROM world_follows WHERE uid=? AND target=w.uid))':'')+' ORDER BY w.id DESC LIMIT 15 OFFSET ?').bind(...(body.following===true?[uid,uid,uid,uid,uid,page*15]:[uid,uid,uid,page*15])).all();return json({posts:rows.results});
  }
  if(op==='post'){
   const message=str(body.text,500),room=str(body.room,32),photo=photoData(body.photo);if(body.photo&&!photo)return err('Imagem inválida.');if(!message&&!photo)return err('Escreva uma publicação ou tire uma foto.');
