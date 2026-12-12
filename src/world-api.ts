@@ -68,8 +68,15 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
   const x=op==='move'?int(body.x,0,9):null,y=op==='move'?int(body.y,0,9):null;
   if(op==='move'&&(x===null||y===null))return err('Posição inválida.');
   const same=old?.room===room;
-  const emote=['idle','dance','wave','sit'].includes(String(body.emote))?String(body.emote):(same?old.emote:'idle');
-  await db.prepare('INSERT INTO world_presence(uid,room,x,y,emote,seen) VALUES(?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET room=excluded.room,x=excluded.x,y=excluded.y,emote=excluded.emote,seen=excluded.seen').bind(uid,room,x??(same?old.x:5),y??(same?old.y:8),emote,now).run();
+  if(op!=='join'&&!same)return err('Entre na sala primeiro.',409);
+  const requested=['idle','dance','wave','sit'].includes(String(body.emote))?String(body.emote):null;
+  if(op==='join'){
+   await db.prepare('INSERT INTO world_presence(uid,room,x,y,emote,seen) VALUES(?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET room=excluded.room,x=excluded.x,y=excluded.y,emote=excluded.emote,seen=excluded.seen').bind(uid,room,same?old.x:5,same?old.y:8,requested??(same?old.emote:'idle'),now).run();
+  }else if(op==='move'){
+   await db.prepare('UPDATE world_presence SET x=?,y=?,emote=COALESCE(?,emote),seen=? WHERE uid=? AND room=?').bind(x,y,requested,now,uid,room).run();
+  }else{
+   await db.prepare('UPDATE world_presence SET emote=COALESCE(?,emote),seen=? WHERE uid=? AND room=?').bind(requested,now,uid,room).run();
+  }
   return snapshot(db,uid,room);
  }
  if(op==='chat'){
