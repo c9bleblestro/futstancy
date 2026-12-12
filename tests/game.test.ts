@@ -56,8 +56,8 @@ test('botões são distribuídos em linhas de 5', () => {
 
 test('slash principal Discord é /fut; S é reservado para mensagens', () => {
   assert.equal(COMMAND_ROOT, 'fut');
-  assert.equal(COMMANDS.length, 3);
-  assert.deepEqual(COMMANDS.slice(1).map(c=>c.name), ['sincronizar', 'parar_sincronizacao']);
+  assert.equal(new Set(COMMANDS.map(c=>c.name)).size, COMMANDS.length);
+  assert.deepEqual(COMMANDS.slice(1).map(c=>c.name), ['sincronizar','parar_sincronizacao','os','rpc']);
   assert.equal(COMMANDS[0].name, 'fut');
   assert.ok(COMMANDS[0].options.length >= 17);
 });

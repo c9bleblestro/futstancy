@@ -16,6 +16,7 @@ async function api(path,body){
  const data=await res.json();if(!res.ok)throw Error(data.error||'Serviço indisponível.');return data;
 }
 async function refresh(){state=await api('state',{page});}
+function confirmPurchase(cost){return new Promise(resolve=>{const dialog=document.createElement('dialog');dialog.style.cssText='border:1px solid #48465d;border-radius:20px;background:#222436;color:#fff;padding:24px;max-width:90vw';dialog.innerHTML='<h2>Confirmar compra</h2><p>Valor: '+fmt(cost)+' coins</p><div class="row"><button id="purchase-no">Cancelar</button><button class="primary" id="purchase-yes">Confirmar</button></div>';document.body.append(dialog);const finish=v=>{dialog.remove();resolve(v);};dialog.querySelector('#purchase-no').onclick=()=>finish(false);dialog.querySelector('#purchase-yes').onclick=()=>finish(true);dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});dialog.showModal();});}
 function tile(content){return '<article class="tile">'+content+'</article>'}
 function grid(html){return '<div class="grid">'+html+'</div>'}
 function title(s){return '<h2 class="title">'+esc(s)+'</h2>'}
@@ -62,7 +63,7 @@ root.addEventListener('click',async e=>{
  const navigation=['nav','tab','page'].includes(op);
  let body={op};
  if(!navigation){
-  if(['mint','buy','pack','football-buy'].includes(op)&&!confirm('Confirmar compra por '+fmt(el.dataset.cost)+' coins?'))return;
+  if(['mint','buy','pack','football-buy'].includes(op)&&!await confirmPurchase(el.dataset.cost))return;
   if(op==='mint'){body.edition=el.dataset.key;body.request=crypto.randomUUID();}
   if(op==='theme')body.theme=el.dataset.key;
   if(op==='pack')body.pack=el.dataset.key;
