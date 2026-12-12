@@ -23,6 +23,8 @@ test('World persists social interactions, real room presence, ownership and priv
  assert.equal((await q(b,'init',{name:'B'})).status,200);
  await q(a,'join',{room:'plaza'});const room=await q(b,'join',{room:'plaza'});
  assert.equal(room.data.players.length,2);
+ assert.notDeepEqual(room.data.players.map((p:any)=>[p.x,p.y])[0],room.data.players.map((p:any)=>[p.x,p.y])[1]);
+ assert.equal((await q(a,'move',{room:'plaza',x:4,y:4})).status,409);
  const move=await q(a,'move',{room:'plaza',x:2,y:3});assert.equal(move.data.players.find((p:any)=>p.uid===a).x,2);
  assert.equal((await q(a,'move',{room:'cafe',x:1,y:1})).status,409);
  assert.equal((await q(a,'chat',{room:'plaza',text:'Olá'})).status,200);
