@@ -1,5 +1,6 @@
 import type {Database} from './types.ts';
 const schema=[
+ "CREATE TABLE IF NOT EXISTS world_event_checkin (event TEXT NOT NULL,uid TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(event,uid))",
  "CREATE TABLE IF NOT EXISTS world_equipped_design (uid TEXT PRIMARY KEY,design TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS world_events (id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL,room TEXT NOT NULL,starts INTEGER NOT NULL,created INTEGER NOT NULL,owner TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active')",
  "CREATE TABLE IF NOT EXISTS world_event_rsvp (event TEXT NOT NULL,uid TEXT NOT NULL,PRIMARY KEY(event,uid))",
@@ -52,7 +53,11 @@ export async function communityApi(db:Database,uid:string,body:Record<string,unk
  }
  if(op==='pet-visible'){await db.prepare('UPDATE world_pet SET visible=? WHERE uid=?').bind(body.on===true?1:0,uid).run();return json({ok:true});}
  if(op==='events'){
-  const rows=await db.prepare("SELECT e.*,(SELECT COUNT(*) FROM world_event_rsvp r WHERE r.event=e.id) attendees,EXISTS(SELECT 1 FROM world_event_rsvp r WHERE r.event=e.id AND r.uid=?) joined FROM world_events e WHERE status='active' AND starts>? ORDER BY starts LIMIT 40").bind(uid,now-7200000).all();return json({events:rows.results});
+  const rows=await db.prepare("SELECT e.*,(SELECT COUNT(*) FROM world_event_rsvp r WHERE r.event=e.id) attendees,(SELECT COUNT(*) FROM world_event_checkin c WHERE c.event=e.id) checked_in,EXISTS(SELECT 1 FROM world_event_checkin c WHERE c.event=e.id AND c.uid=?) checked,EXISTS(SELECT 1 FROM world_event_rsvp r WHERE r.event=e.id AND r.uid=?) joined FROM world_events e WHERE status='active' AND starts>? ORDER BY starts LIMIT 40").bind(uid,uid,now-7200000).all();return json({events:rows.results});
+ }
+ if(op==='event-checkin'){
+  const event=id(body.id);const r=await db.prepare("INSERT OR IGNORE INTO world_event_checkin(event,uid,created) SELECT e.id,?,? FROM world_events e JOIN world_presence p ON p.uid=? AND p.room=e.room AND p.seen>? WHERE e.id=? AND e.status='active' AND e.starts<=? AND e.starts>? AND EXISTS(SELECT 1 FROM world_event_rsvp r WHERE r.event=e.id AND r.uid=?)").bind(uid,now,uid,now-30000,event,now,now-7200000,uid).run();
+  return r.meta.changes?json({ok:true}):err('Inscreva-se e entre na sala durante o evento. Check-in único.',409);
  }
  if(op==='event-rsvp'){
   const event=id(body.id);if(body.on===false)await db.prepare('DELETE FROM world_event_rsvp WHERE event=? AND uid=?').bind(event,uid).run();
