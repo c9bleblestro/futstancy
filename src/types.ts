@@ -15,6 +15,7 @@ export interface Env {
   DISCORD_APPLICATION_ID?: string;
   DISCORD_BOT_TOKEN?: string;
   PREFIX_GATEWAY_SECRET?: string;
+  ACTIVITY_CLIENT_SECRET?: string;
   RPC_ENABLED?: string;
   RPC_CLIENT_ID?: string;
   RPC_CLIENT_SECRET?: string;

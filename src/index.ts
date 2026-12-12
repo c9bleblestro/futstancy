@@ -1,3 +1,5 @@
+import {activityApi} from './activity-api.ts';
+import {activityPage,activityAsset} from './activity-page.ts';
 import {renderOsArt} from './os-art.ts';
 import { serveRpcImage, cleanRpcImages } from './rpc-assets.ts';
 import { rpcCallback, renewRpc } from './rpc-cloud.ts';
@@ -66,13 +68,18 @@ const landing = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><
 export default {
   async fetch(request: Request, env: Env, ctx: WorkerCtx): Promise<Response> {
     const url = new URL(request.url);
+    const activityPath=url.pathname.replace(/^\/\.proxy(?=\/)/,'');
+    if(request.method==='GET'&&(activityPath==='/activity'||(activityPath==='/'&&(url.searchParams.has('frame_id')||url.hostname.endsWith('.discordsays.com')))))return activityPage();
+    if(request.method==='GET'&&['/activity/client.js','/activity/style.css'].includes(activityPath))return activityAsset(activityPath);
+    if(activityPath.startsWith('/activity/')){try{return await activityApi(new Request(new URL(activityPath,url),request),env);}catch{return jsonResponse({error:'Erro temporário da Activity.'},503);}}
+    if(activityPath.startsWith('/art/'))url.pathname=activityPath;
     if(url.pathname.startsWith('/rpc/assets/'))return serveRpcImage(request,env);
     if(url.pathname==='/rpc/callback')return rpcCallback(request,env);
     if(url.pathname==='/prefix/execute')return handleTextPrefixRequest(request,env);
     if (request.method === 'GET' && url.pathname === '/art/status') {
       return jsonResponse({ status: 'ready', version: '5.9.4', routes: ['player.png', 'collection.png', 'market.png', 'team.png', 'pack.png', 'score.png', 'banner.png','squad.png','profile.png','market-banner.png'] });
     }
-    if(request.method==='GET'&&['/art/os-phone.png','/art/os-figure.png'].includes(url.pathname))return renderOsArt(request);
+    if(request.method==='GET'&&['/art/os-phone.png','/art/os-figure.png'].includes(url.pathname))return renderOsArt(new Request(url,request));
     if(request.method==='GET'&&url.pathname==='/art/squad.png')return renderSquadImage(request,env);
     if(request.method==='GET'&&url.pathname==='/art/profile.png')return renderProfileImage(request,env);
     if(request.method==='GET'&&url.pathname==='/art/market-banner.png')return renderMarketBannerImage();

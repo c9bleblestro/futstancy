@@ -1,0 +1,3 @@
+# Gamestancy OS — Discord Activity
+
+Mapeamento raiz `/` → `futstancy.likeparaopeixe.workers.dev`. Habilite Activities e mantenha o OAuth redirect `https://127.0.0.1`. O Worker usa `DISCORD_APPLICATION_ID` e `ACTIVITY_CLIENT_SECRET` (ou `RPC_CLIENT_SECRET` do mesmo aplicativo). Nunca exponha secrets no navegador. O build do Wrangler executa `npm run activity:build` para empacotar o SDK. Abra pelo App Launcher do Discord. A autenticação usa apenas `identify`, sessão assinada de uma hora e a mesma base D1. Esta versão não inclui RPC Studio, desafios PvP, anúncio de cartas de futebol nem integração com a economia do bot principal dentro da Activity.
