@@ -5,12 +5,12 @@ import {activityPage} from '../src/activity-page.ts';
 import type {Env} from '../src/types.ts';
 test('Activity frontend uses same-origin proxy and SDK client',async()=>{
  const html=await activityPage().text();
- assert.match(html,/Gamestancy OS/);
+ assert.match(html,/Gamestancy World/);
  assert.match(html,/\/\.proxy\/activity\/client\.js/);
 });
 test('Activity refuses unsigned state and action requests before accessing DB',async()=>{
  const env={DISCORD_APPLICATION_ID:'123456789012345678',ACTIVITY_CLIENT_SECRET:'test-secret'} as Env;
- for(const path of ['state','action']){
+ for(const path of ['state','action','world']){
  const r=await activityApi(new Request('https://example.com/activity/'+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer forged'},body:'{"op":"mint","user_id":"123456789012345678"}'}),env);
  assert.equal(r.status,401);
  }
