@@ -2,6 +2,8 @@ import type {Database} from './types.ts';
 import {account,start,daily} from './storage.ts';
 
 const schema=[
+ 'CREATE TABLE IF NOT EXISTS world_games (id TEXT PRIMARY KEY,host TEXT NOT NULL,guest TEXT,board TEXT NOT NULL DEFAULT \'.........\',turn TEXT NOT NULL DEFAULT \'X\',status TEXT NOT NULL DEFAULT \'waiting\',winner TEXT,created INTEGER NOT NULL,updated INTEGER NOT NULL)',
+ 'CREATE INDEX IF NOT EXISTS world_games_status ON world_games(status,updated)',
  'CREATE TABLE IF NOT EXISTS world_stories (id INTEGER PRIMARY KEY AUTOINCREMENT,uid TEXT NOT NULL,body TEXT NOT NULL,photo TEXT,created INTEGER NOT NULL)',
  'CREATE INDEX IF NOT EXISTS world_stories_time ON world_stories(created)',
  'CREATE TABLE IF NOT EXISTS world_post_photos (post INTEGER PRIMARY KEY,photo TEXT NOT NULL)',
@@ -153,6 +155,29 @@ export async function worldApi(db:Database,uid:string,body:Record<string,unknown
   if(op==='like'){await (body.on===false?db.prepare('DELETE FROM world_likes WHERE post=? AND uid=?'):db.prepare('INSERT OR IGNORE INTO world_likes(post,uid) VALUES(?,?)')).bind(post,uid).run();return json({ok:true});}
   if(op==='comment'){const message=str(body.text,250);if(!message)return err('Comentário vazio.');const r=await db.prepare('INSERT INTO world_comments(post,uid,body,created) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM world_comments WHERE uid=? AND created>?)').bind(post,uid,message,now,uid,now-2000).run();if(!r.meta.changes)return err('Aguarde antes de comentar.',429);}
   const r=await db.prepare('SELECT c.id,c.uid,c.body,c.created,p.name FROM world_comments c JOIN world_profiles p ON p.uid=c.uid WHERE c.post=? AND '+blocked+' ORDER BY c.id DESC LIMIT 30').bind(post,uid,uid).all();return json({comments:r.results.reverse()});
+ }
+ if(op==='games'){
+  const rows=await db.prepare("SELECT g.id,g.host,g.guest,g.board,g.turn,g.status,g.winner,g.updated,p.name host_name,q.name guest_name FROM world_games g JOIN world_profiles p ON p.uid=g.host LEFT JOIN world_profiles q ON q.uid=g.guest WHERE (g.host=? OR g.guest=? OR (g.status='waiting' AND g.updated>?)) AND "+blocked+" AND NOT EXISTS(SELECT 1 FROM world_blocks b WHERE (b.uid=? AND b.target=g.guest) OR (b.uid=g.guest AND b.target=?)) ORDER BY CASE WHEN g.status IN ('active','waiting') THEN 0 ELSE 1 END,g.updated DESC LIMIT 30").bind(uid,uid,now-3600000,uid,uid,uid,uid).all();return json({games:rows.results});
+ }
+ if(op==='game-create'){
+  const id=crypto.randomUUID();
+  const r=await db.prepare("INSERT INTO world_games(id,host,created,updated) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM world_games WHERE host=? AND status='waiting' AND updated>?) AND NOT EXISTS(SELECT 1 FROM world_games WHERE (host=? OR guest=?) AND status='active')").bind(id,uid,now,now,uid,now-3600000,uid,uid).run();
+  return r.meta.changes?json({ok:true,id}):err('Você já tem uma partida aberta.',409);
+ }
+ if(op==='game-join'){
+  const id=str(body.id,40);
+  const r=await db.prepare("UPDATE world_games SET guest=?,status='active',updated=? WHERE id=? AND status='waiting' AND updated>? AND host<>? AND NOT EXISTS(SELECT 1 FROM world_blocks WHERE (uid=? AND target=world_games.host) OR (target=? AND uid=world_games.host)) AND NOT EXISTS(SELECT 1 FROM world_games g WHERE (g.host=? OR g.guest=?) AND g.status='active') AND NOT EXISTS(SELECT 1 FROM world_games g WHERE (g.host=world_games.host OR g.guest=world_games.host) AND g.status='active')").bind(uid,now,id,now-3600000,uid,uid,uid,uid,uid).run();
+  return r.meta.changes?json({ok:true}):err('Partida indisponível.',409);
+ }
+ if(op==='game-cancel'){
+  const id=str(body.id,40);const r=await db.prepare("UPDATE world_games SET status='cancelled',updated=? WHERE id=? AND ((host=? AND status='waiting') OR ((host=? OR guest=?) AND status='active'))").bind(now,id,uid,uid,uid).run();return r.meta.changes?json({ok:true}):err('Partida indisponível.',409);
+ }
+ if(op==='game-move'){
+  const id=str(body.id,40),cell=int(body.cell,0,8);if(cell===null)return err('Posição inválida.');
+  const game=await db.prepare("SELECT * FROM world_games WHERE id=? AND status='active' AND (host=? OR guest=?)").bind(id,uid,uid).first<{host:string;guest:string;turn:string;board:string}>();
+  if(!game||game.board[cell]!=='.'||(game.turn==='X'?game.host:game.guest)!==uid)return err('Não é sua vez ou a posição está ocupada.',409);
+  const board=game.board.slice(0,cell)+game.turn+game.board.slice(cell+1),won=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]].some(line=>line.every(i=>board[i]===game.turn)),ended=won||!board.includes('.');
+  const r=await db.prepare("UPDATE world_games SET board=?,turn=?,status=?,winner=?,updated=? WHERE id=? AND status='active' AND board=? AND turn=? AND NOT EXISTS(SELECT 1 FROM world_blocks WHERE (uid=world_games.host AND target=world_games.guest) OR (uid=world_games.guest AND target=world_games.host))").bind(board,game.turn==='X'?'O':'X',ended?'finished':'active',won?uid:null,now,id,game.board,game.turn).run();return r.meta.changes?json({ok:true}):err('A partida mudou. Atualize o jogo.',409);
  }
  if(op==='stories'){
   const rows=await db.prepare('SELECT s.id,s.uid,s.body,s.photo,s.created,p.name,p.skin,p.hair,p.shirt,p.pants FROM world_stories s JOIN world_profiles p ON p.uid=s.uid WHERE s.created>? AND '+blocked+' ORDER BY s.created DESC LIMIT 25').bind(now-86400000,uid,uid).all();return json({stories:rows.results});
