@@ -41,8 +41,9 @@ export async function activityApi(req:Request,env:Env){
  }
  if(req.method!=='POST')return json({error:'Método inválido.'},405);
  if(!req.headers.get('content-type')?.includes('application/json'))return json({error:'Formato inválido.'},415);
- if(Number(req.headers.get('content-length')??0)>8192)return json({error:'Pedido muito grande.'},413);
- const raw=await req.text();if(raw.length>8192)return json({error:'Pedido muito grande.'},413);
+ const limit=path==='/activity/world'?52000:8192;
+ if(Number(req.headers.get('content-length')??0)>limit)return json({error:'Pedido muito grande.'},413);
+ const raw=await req.text();if(raw.length>limit)return json({error:'Pedido muito grande.'},413);
  let body:any;try{body=JSON.parse(raw);}catch{return json({error:'JSON inválido.'},400);}
  if(!body||typeof body!=='object')return json({error:'Pedido inválido.'},400);
  if(path==='/activity/token'){
