@@ -46,11 +46,11 @@ export async function activityApi(req:Request,env:Env){
   const room=new URL(req.url).searchParams.get('room')||'';
   if(room==='notifications'){
    const access=await worldApi(env.DB,uid,{op:'preferences'},env.WORLD_STAFF_IDS);if(!access.ok)return access;
-   return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName('notify:'+uid)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1'}}));
+   return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName('notify:'+uid)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1','x-world-session-expires':protocols[1].split('.')[1]}}));
   }
   if(!/^(plaza|cafe|club|mall|garden|home:\d{15,22})$/.test(room))return json({error:'Sala inválida.'},400);
   const access=await worldApi(env.DB,uid,{op:'sync',room},env.WORLD_STAFF_IDS);if(!access.ok)return access;
-  return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(room)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1'}}));
+  return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(room)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1','x-world-session-expires':protocols[1].split('.')[1]}}));
  }
  if(req.method!=='POST')return json({error:'Método inválido.'},405);
  if(!req.headers.get('content-type')?.includes('application/json'))return json({error:'Formato inválido.'},415);
