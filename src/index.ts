@@ -71,7 +71,7 @@ export default {
     const activityPath=url.pathname.replace(/^\/\.proxy(?=\/)/,'');
     if(request.method==='GET'&&(activityPath==='/activity'||(activityPath==='/'&&(url.searchParams.has('frame_id')||url.hostname.endsWith('.discordsays.com')))))return activityPage();
     if(request.method==='GET'&&['/activity/client.js','/activity/style.css'].includes(activityPath))return activityAsset(activityPath);
-    if(activityPath.startsWith('/activity/')){try{return await activityApi(new Request(new URL(activityPath,url),request),env);}catch{return jsonResponse({error:'Erro temporário da Activity.'},503);}}
+    if(activityPath.startsWith('/activity/')){try{return await activityApi(new Request(new URL(activityPath+url.search,url),request),env);}catch{return jsonResponse({error:'Erro temporário da Activity.'},503);}}
     if(activityPath.startsWith('/art/'))url.pathname=activityPath;
     if(url.pathname.startsWith('/rpc/assets/'))return serveRpcImage(request,env);
     if(url.pathname==='/rpc/callback')return rpcCallback(request,env);
