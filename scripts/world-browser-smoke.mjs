@@ -27,6 +27,12 @@ try{
  await desktop.goto(url+'/?uid='+a);await desktop.locator('#gw-world-canvas').waitFor();
  await mobile.goto(url+'/?uid='+b);await mobile.locator('#gw-world-canvas').waitFor();
  await desktop.waitForFunction(()=>document.querySelector('#gw-count')?.textContent.includes('2 online'),{},{timeout:12000});
+ const moveRequest=desktop.waitForResponse(r=>r.request().postData()?.includes('"op":"move"')&&r.ok());
+ const joystick=await desktop.locator('.gw-joystick').boundingBox();
+ await desktop.mouse.move(joystick.x+joystick.width*.8,joystick.y+joystick.height*.8);
+ await desktop.mouse.down();
+ await moveRequest;
+ await desktop.mouse.up();
  await desktop.screenshot({path:'world-screenshots/desktop-world.png'});
  await mobile.screenshot({path:'world-screenshots/mobile-world.png',fullPage:true});
  await desktop.locator('form[data-world-form="chat"] input').fill('Olá mundo');
@@ -84,7 +90,7 @@ try{
  await desktop.getByRole('button',{name:'Salvar quarto',exact:true}).click();
  await desktop.locator('.gw-stage').waitFor();
  await desktop.getByRole('button',{name:'Meu look',exact:false}).click();
- await desktop.locator('dialog select[name="shoes"]').selectOption('8');
+ await desktop.locator('dialog [data-category="shoes"]').click();await desktop.locator('.gw-style-options .gw-style-choice').nth(8).click();assert.equal(await desktop.locator('dialog select[name="shoes"]').inputValue(),'8');
  await desktop.locator('dialog select[name="accessory"]').selectOption('6');
  await desktop.getByRole('button',{name:'Salvar aparência',exact:true}).click();
  await desktop.locator('#gw-world-canvas').waitFor();
