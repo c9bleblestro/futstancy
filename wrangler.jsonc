@@ -13,6 +13,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  "durable_objects": {"bindings":[{"name":"WORLD_LIVE","class_name":"WorldLive"}]},
+  "migrations": [{"tag":"world-live-v1","new_sqlite_classes":["WorldLive"]}],
   "triggers": {
     "crons": [
       "*/5 * * * *"

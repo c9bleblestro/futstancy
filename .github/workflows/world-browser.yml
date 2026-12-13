@@ -1,0 +1,33 @@
+name: World browser validation
+on:
+  pull_request:
+    paths:
+      - 'activity/**'
+      - 'src/world-*.ts'
+      - 'src/activity-*.ts'
+      - 'scripts/world-browser-smoke.mjs'
+      - '.github/workflows/world-browser.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run activity:build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node --experimental-strip-types scripts/world-browser-smoke.mjs
+      - name: Upload visual evidence (non-blocking)
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: world-browser-screenshots
+          path: world-screenshots/
+          if-no-files-found: ignore

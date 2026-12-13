@@ -39,10 +39,24 @@ export async function activityApi(req:Request,env:Env){
   if(!response.ok||!/^image\/(jpeg|png|webp)(;|$)/i.test(type))return json({error:'Arte indisponível.'},404);
   return new Response(response.body,{headers:{'content-type':type,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}});
  }
+ if(path==='/activity/live'&&req.method==='GET'){
+  const protocols=(req.headers.get('sec-websocket-protocol')||'').split(',').map(x=>x.trim());
+  if(!env.WORLD_LIVE||protocols[0]!=='gw-v1'||protocols.length!==2)return json({error:'Conexão indisponível.'},503);
+  const uid=await identity(new Request(req.url,{headers:{authorization:'Bearer '+protocols[1]}}),env);if(!uid)return json({error:'Sessão inválida.'},401);
+  const room=new URL(req.url).searchParams.get('room')||'';
+  if(room==='notifications'){
+   const access=await worldApi(env.DB,uid,{op:'preferences'},env.WORLD_STAFF_IDS);if(!access.ok)return access;
+   return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName('notify:'+uid)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1','x-world-session-expires':protocols[1].split('.')[1]}}));
+  }
+  if(!/^(plaza|cafe|club|mall|garden|home:\d{15,22})$/.test(room))return json({error:'Sala inválida.'},400);
+  const access=await worldApi(env.DB,uid,{op:'sync',room},env.WORLD_STAFF_IDS);if(!access.ok)return access;
+  return env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(room)).fetch(new Request('https://world.internal/connect',{headers:{upgrade:'websocket','sec-websocket-protocol':'gw-v1','x-world-session-expires':protocols[1].split('.')[1]}}));
+ }
  if(req.method!=='POST')return json({error:'Método inválido.'},405);
  if(!req.headers.get('content-type')?.includes('application/json'))return json({error:'Formato inválido.'},415);
- if(Number(req.headers.get('content-length')??0)>8192)return json({error:'Pedido muito grande.'},413);
- const raw=await req.text();if(raw.length>8192)return json({error:'Pedido muito grande.'},413);
+ const limit=path==='/activity/world'?52000:8192;
+ if(Number(req.headers.get('content-length')??0)>limit)return json({error:'Pedido muito grande.'},413);
+ const raw=await req.text();if(raw.length>limit)return json({error:'Pedido muito grande.'},413);
  let body:any;try{body=JSON.parse(raw);}catch{return json({error:'JSON inválido.'},400);}
  if(!body||typeof body!=='object')return json({error:'Pedido inválido.'},400);
  if(path==='/activity/token'){
@@ -61,7 +75,19 @@ export async function activityApi(req:Request,env:Env){
  }
  const uid=await identity(req,env);if(!uid)return json({error:'Sessão expirada. Reabra a Activity.'},401);
  const db=env.DB;
- if(path==='/activity/world')return worldApi(db,uid,body);
+ if(path==='/activity/world'){
+  const result=await worldApi(db,uid,body,env.WORLD_STAFF_IDS);
+  if(result.ok&&env.WORLD_LIVE&&(['join','move','chat','interact'].includes(body.op)||(body.op==='sync'&&typeof body.emote==='string'))&&typeof body.room==='string'){
+   try{await env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName(body.room)).fetch(new Request('https://world.internal/signal',{method:'POST'}))}catch{/* polling fallback */}
+  }
+  if(result.ok&&env.WORLD_LIVE&&['dm-send','comment'].includes(body.op)){
+   try{
+    const target=body.op==='dm-send'&&typeof body.target==='string'?body.target:body.op==='comment'&&Number.isInteger(body.post)?(await db.prepare('SELECT uid FROM world_posts WHERE id=?').bind(body.post).first<{uid:string}>())?.uid:null;
+    if(target&&target!==uid)await env.WORLD_LIVE.get(env.WORLD_LIVE.idFromName('notify:'+target)).fetch(new Request('https://world.internal/signal',{method:'POST'}));
+   }catch{/* notifications remain available on demand */}
+  }
+  return result;
+ }
  const page=Number.isInteger(body.page)?Math.max(0,Math.min(100,body.page)):0;
  if(path==='/activity/state'){
   const me=await account(db,uid),theme=await getTheme(db,uid);

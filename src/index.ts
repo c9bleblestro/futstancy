@@ -1,3 +1,4 @@
+export {WorldLive} from './world-live.ts';
 import {activityApi} from './activity-api.ts';
 import {activityPage,activityAsset} from './activity-page.ts';
 import {renderOsArt} from './os-art.ts';
@@ -92,7 +93,7 @@ export default {
       return new Response(landing, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60', 'X-Content-Type-Options': 'nosniff' } });
     }
     if (request.method === 'GET' && url.pathname === '/health') {
-      return jsonResponse({ name: 'Futstancy', worker: 'online', version: '6.0.0-gamestancy-os', interactionEndpoint: '/interactions' });
+      return jsonResponse({ name: 'Futstancy', worker: 'online', version: '6.0.0-gamestancy-os', worldVersion: '1.0.0', worldRealtime: Boolean(env.WORLD_LIVE), interactionEndpoint: '/interactions' });
     }
     if (request.method !== 'POST' || url.pathname !== '/interactions') {
       return new Response('Not Found', { status: 404 });

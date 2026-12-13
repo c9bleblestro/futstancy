@@ -1,0 +1,23 @@
+name: World Cloudflare realtime validation
+on:
+  pull_request:
+    paths:
+      - 'activity/**'
+      - 'src/**'
+      - 'wrangler.jsonc'
+      - 'migrations/**'
+      - 'scripts/world-live-smoke.mjs'
+      - '.github/workflows/world-live.yml'
+permissions:
+  contents: read
+jobs:
+  realtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: node scripts/world-live-smoke.mjs

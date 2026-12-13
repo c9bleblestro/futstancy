@@ -108,7 +108,7 @@ root.addEventListener('click',async e=>{
 });
 async function showWorld(){
  root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Gamestancy World</h1><p>Entrando na cidade...</p></main>';
- try{await mountWorld(root,api,user,()=>{screen='home';notice='';refresh().then(render).catch(e=>{root.textContent=e.message;});});}
+ try{await mountWorld(root,api,user,()=>{screen='home';notice='';refresh().then(render).catch(e=>{root.textContent=e.message;});},room=>new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+proxy+'/activity/live?room='+encodeURIComponent(room),['gw-v1',session]));}
  catch(e){root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Gamestancy World</h1><p>'+esc(e.message||'Não foi possível entrar no mundo.')+'</p><button data-op="world" class="primary">Tentar novamente</button><button id="legacy-fallback">Abrir futebol e OS</button></main>';document.getElementById('legacy-fallback').onclick=()=>refresh().then(render).catch(err=>{root.textContent=err.message;});}
 }
 async function boot(){
