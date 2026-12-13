@@ -12,6 +12,10 @@ const figureName=r=>state.drops.find(e=>e.key===r.edition)?.name||r.edition;
 const serial=r=>'#'+String(r.serial).padStart(3,'0')+'/'+(state.drops.find(e=>e.key===r.edition)?.cap||'?');
 const img=(url,alt)=>'<img loading="lazy" src="'+esc(url)+'" alt="'+esc(alt)+'">';
 const icons={
+world:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 4 5 14 0 18-5-4-5-14 0-18"/>',
+social:'<path d="M4 4h16v12H9l-5 5zM8 8h8m-8 4h5"/>',
+style:'<path d="m8 3-5 4 3 5 3-2v11h6V10l3 2 3-5-5-4-4 3z"/>',
+arcade:'<path d="M6 8h12l3 10-4 2-4-4h-2l-4 4-4-2zM7 11v5m-2-2h4m7-2h1m1 3h1"/>',
 home:'<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/>',
 bank:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9h18m-6 5h3"/>',
 football:'<circle cx="12" cy="12" r="9"/><path d="m12 7 5 4-2 6H9l-2-6zm0-4v4m9 3-4 1m-2 6 3 3m-9-3-3 3M3 10l4 1"/>',
@@ -42,17 +46,17 @@ function tile(content){return '<article class="tile">'+content+'</article>'}
 function grid(html){return '<div class="grid">'+html+'</div>'}
 function title(s){return '<h2 class="title">'+esc(s)+'</h2>'}
 function nav(){
- const links=[['home','Início'],...apps.map(([k,n])=>[k,n])];
- return '<nav class="nav" aria-label="Navegação"><div class="nav-brand"><span class="mark">G.</span> Gamestancy</div><div class="nav-label">ESPAÇO DE JOGO</div>'+links.map(([k,n])=>'<button class="'+(screen===k?'active ':'')+(['bank','album','arena'].includes(k)?'desktop-only':'')+'" data-op="nav" data-page="'+k+'"'+(screen===k?' aria-current="page"':'')+'>'+icon(k)+'<span>'+n+'</span></button>').join('')+'<div class="nav-footer">GAMESTANCY OS · ONLINE</div></nav>';
+ const links=[['home','Início'],['world','Mundo'],['social','Social'],['style','Estilo'],['arcade','Arcade'],...apps.map(([k,n])=>[k,n])];
+ return '<nav class="nav" aria-label="Navegação"><div class="nav-brand"><span class="mark">G.</span> Gamestancy</div><div class="nav-label">ESPAÇO DE JOGO</div>'+links.map(([k,n])=>'<button class="'+(screen===k?'active ':'')+(['bank','album','arena'].includes(k)?'desktop-only':'')+'" data-op="'+(['world','social','style','arcade'].includes(k)?'world':'nav')+'" data-page="'+k+'"'+(screen===k?' aria-current="page"':'')+'>'+icon(k)+'<span>'+n+'</span></button>').join('')+'<div class="nav-footer">GAMESTANCY OS · ONLINE</div></nav>';
 }
 function home(){
- const appCards=apps.map(([p,n,d])=>'<button class="app" data-op="nav" data-page="'+p+'">'+glyph(p)+'<b>'+n+'</b><span class="muted">'+d+'</span></button>').join('');
  const featured=state.drops.find(e=>e.cap>e.sold);
- return '<section class="hero"><div class="brand">GAMESTANCY / SEU ESPAÇO</div><h1>Seu jogo.<br>Suas conquistas.</h1><p>Bem-vindo, '+esc(user?.name)+'. Gerencie seu clube, colecione e negocie com a comunidade.</p><div class="row">'+button('Entrar no futebol','nav','data-page="football"',true)+button('Explorar Universe','nav','data-page="universe"')+'</div></section>'+
- title('Visão geral')+grid(statTile('Coins',state.me.coins,'coin')+statTile('Cartas',state.cards.total,'album')+statTile('Colecionáveis',state.amount,'universe')+statTile('Vitórias',state.me.wins,'arena'))+
- title('Para você')+'<div class="feature-grid">'+tile(glyph('bank')+'<span class="pill">RECOMPENSA DIÁRIA</span><h3>350 coins</h3><p class="'+(dailyReady()?'daily-ready':'muted')+'">'+esc(dailyLabel())+'</p>'+button(dailyReady()?'Resgatar agora':'Abrir carteira',dailyReady()?'daily':'nav',dailyReady()?'':'data-page="bank"',dailyReady()))+
- tile(glyph('universe')+'<span class="pill">UNIVERSE</span><h3>'+esc(featured?.name||'Founders Series')+'</h3><p>'+(featured?fmt(featured.cap-featured.sold)+' unidades disponíveis':'Veja as edições da coleção')+'</p>'+button('Ver coleção','nav','data-page="universe"'))+'</div>'+
- title('Seus aplicativos')+'<div class="grid app-grid">'+appCards+'</div>';
+ const portal=(k,title,desc,tag)=>'<button class="portal portal-'+k+'" data-op="world" data-page="'+k+'"><div class="portal-visual">'+icon(k)+'</div><div class="portal-copy"><small>'+tag+'</small><h3>'+title+'</h3><p>'+desc+'</p></div><span class="portal-arrow">↗</span></button>';
+ return '<section class="os-welcome"><div><span class="brand">SEU ESPAÇO NO DISCORD</span><h1>E aí, '+esc(user?.name||'jogador')+'<span>.</span></h1><p>Explore, jogue, colecione e encontre sua galera.</p></div><button class="primary" data-op="world" data-page="world">'+icon('world')+' Entrar no mundo</button></section>'+
+ '<div class="os-portals">'+portal('world','World','Encontre pessoas e explore os espaços.','EXPLORE')+portal('social','Social','Posts, conversas e eventos da comunidade.','CONECTE-SE')+portal('style','Style Studio','Crie seu look e mostre sua personalidade.','SEU ESTILO')+portal('arcade','Arcade','Desafios, rankings e recompensas.','JOGUE')+'</div>'+
+ '<div class="os-section-head"><h2>Sua jornada</h2><span>Dados da sua conta</span></div>'+grid(statTile('Coins',state.me.coins,'coin')+statTile('Cartas',state.cards.total,'album')+statTile('Colecionáveis',state.amount,'universe')+statTile('Vitórias',state.me.wins,'arena'))+
+ '<div class="os-section-head"><h2>Continue jogando</h2></div><div class="feature-grid">'+tile(glyph('bank')+'<span class="pill">RECOMPENSA DIÁRIA</span><h3>350 coins</h3><p class="'+(dailyReady()?'daily-ready':'muted')+'">'+esc(dailyLabel())+'</p>'+button(dailyReady()?'Resgatar agora':'Abrir carteira',dailyReady()?'daily':'nav',dailyReady()?'':'data-page="bank"',dailyReady()))+tile(glyph('universe')+'<span class="pill">UNIVERSE</span><h3>'+esc(featured?.name||'Founders Series')+'</h3><p>'+(featured?fmt(featured.cap-featured.sold)+' unidades disponíveis':'Explore as edições')+'</p>'+button('Ver coleção','nav','data-page="universe"'))+'</div>'+
+ '<div class="os-section-head"><h2>Todos os aplicativos</h2></div><div class="grid app-grid">'+apps.map(([k,n,d])=>'<button class="app app-'+k+'" data-op="nav" data-page="'+k+'">'+glyph(k)+'<b>'+n+'</b><span class="muted">'+d+'</span></button>').join('')+'</div>';
 }
 function bank(){return '<section class="hero"><div class="brand">SALDO DISPONÍVEL</div><h1>'+fmt(state.me.coins)+' <span style="font-size:.45em">coins</span></h1><p>Seu saldo é compartilhado com o bot e todos os aplicativos.</p></section>'+title('Recompensas')+tile(glyph('coin')+'<h3>Recompensa diária · 350 coins</h3><p>'+esc(dailyLabel())+' · disponível a cada 20 horas.</p>'+button('Resgatar 350 coins','daily','',true,!dailyReady()))+title('Onde usar seus coins')+'<div class="grid app-grid">'+[['football','Pacotes de futebol'],['universe','Colecionáveis'],['market','Mercado de membros']].map(([k,n])=>'<button class="app" data-op="nav" data-page="'+k+'">'+glyph(k)+'<b>'+n+'</b></button>').join('')+'</div>';}
 function football(){
@@ -81,13 +85,13 @@ function render(){
  document.body.style.setProperty('--accent',themes[state?.theme]||themes.midnight);
  if(!state?.me){root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Seu universo começa aqui</h1><p>Crie seu clube e receba 1.500 coins e 11 cartas.</p>'+button('Criar clube','start','',true)+'</main>';return;}
  const views={home,bank,football,album,universe,market,arena,settings};
- root.innerHTML='<main class="shell'+(busy?' busy':'')+'"><header><div class="header-left"><div class="avatar">'+esc((user?.name||"G").slice(0,1).toUpperCase())+'</div><div><div class="brand">GAMESTANCY OS</div><div class="header-name">'+esc(user?.name||"Jogador")+'</div></div></div><button data-op="world" class="primary">Voltar ao World</button><button class="wallet" data-op="nav" data-page="bank">'+icon("coin")+' '+fmt(state.me.coins)+'</button></header>'+(notice?'<div class="notice" role="status">'+esc(notice)+'</div>':'')+(views[screen]||home)()+nav()+'</main>';
+ root.innerHTML='<main class="shell os-shell'+(busy?' busy':'')+'"><header><div class="header-left"><div class="avatar">'+esc((user?.name||"G").slice(0,1).toUpperCase())+'</div><div><div class="brand">GAMESTANCY OS</div><div class="header-name">'+esc(user?.name||"Jogador")+'</div></div></div><button data-op="world" data-page="world" class="os-world-link">'+icon("world")+' Mundo</button><button class="wallet" data-op="nav" data-page="bank">'+icon("coin")+' '+fmt(state.me.coins)+'</button></header>'+(notice?'<div class="notice" role="status">'+esc(notice)+'</div>':'')+(views[screen]||home)()+nav()+'</main>';
 }
 root.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement)e.target.hidden=true;},true);
 root.addEventListener('click',async e=>{
  const el=e.target.closest('button[data-op]');if(!el||busy||el.disabled)return;
  const op=el.dataset.op;
- if(op==='world'){await showWorld();return;}
+ if(op==='world'){await showWorld(el.dataset.page||'world');return;}
  if(op==='nav'){screen=el.dataset.page;tab='drops';page=0;}
  else if(op==='tab'){tab=el.dataset.tab;page=0;}
  else if(op==='page'){page=Math.max(0,page+Number(el.dataset.delta));}
@@ -106,9 +110,9 @@ root.addEventListener('click',async e=>{
  try{if(!navigation){await api('action',body);notice='Operação concluída.';}await refresh();}catch(err){notice=err.message;try{await refresh();}catch{}}
  finally{busy=false;render();}
 });
-async function showWorld(){
+async function showWorld(destination='world'){
  root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Gamestancy World</h1><p>Entrando na cidade...</p></main>';
- try{await mountWorld(root,api,user,()=>{screen='home';notice='';refresh().then(render).catch(e=>{root.textContent=e.message;});},room=>new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+proxy+'/activity/live?room='+encodeURIComponent(room),['gw-v1',session]));}
+ try{await mountWorld(root,api,user,()=>{screen='home';notice='';refresh().then(render).catch(e=>{root.textContent=e.message;});},room=>new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+proxy+'/activity/live?room='+encodeURIComponent(room),['gw-v1',session]),destination);}
  catch(e){root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Gamestancy World</h1><p>'+esc(e.message||'Não foi possível entrar no mundo.')+'</p><button data-op="world" class="primary">Tentar novamente</button><button id="legacy-fallback">Abrir futebol e OS</button></main>';document.getElementById('legacy-fallback').onclick=()=>refresh().then(render).catch(err=>{root.textContent=err.message;});}
 }
 async function boot(){
@@ -120,7 +124,7 @@ async function boot(){
   const {code}=await sdk.commands.authorize({client_id:config.clientId,response_type:'code',state:crypto.randomUUID(),prompt:'none',scope:['identify']});
   const auth=await api('token',{code});
   await sdk.commands.authenticate({access_token:auth.access_token});
-  session=auth.session;user=auth.user;await showWorld();
+  session=auth.session;user=auth.user;await refresh();if(state?.me)render();else await showWorld();
  }catch(err){root.innerHTML='<main class="boot"><span class="mark">G.</span><h1>Gamestancy OS</h1><p>'+esc(err.message||'Não foi possível conectar.')+'</p><button id="retry">Tentar novamente</button></main>';document.getElementById('retry').onclick=()=>location.reload();}
 }
 boot();
