@@ -128,19 +128,48 @@ function background(g,kind,t,style={}){
  if(outdoors){
  const sun=g.createRadialGradient(670,14,4,670,14,280);sun.addColorStop(0,'#fff0ca88');sun.addColorStop(1,'#fff0ca00');g.fillStyle=sun;g.fillRect(0,0,W,H);
  for(let n=0;n<17;n++){const x=n*55-16,h=36+(n*37%75),y=125-h;rounded(g,x,y,44,h+36,3,n%2?'#6f929099':'#88a5a099');for(let z=0;z<3;z++)for(let q=0;q<4;q++)if(y+12+q*13<125)rounded(g,x+6+z*12,y+9+q*13,5,7,1,'#e7d8ad44')}
- for(let n=0;n<10;n++){const x=n*91-22,y=78+(n*19%24),h=112-y,w=76;const color=['#98a8a1','#b0aaa0','#93a5a5','#c2b3a0'][n%4];rounded(g,x,y,w,h+34,2,color);poly(g,[[x,y],[x+12,y-10],[x+w+12,y-10],[x+w,y]],shade(color,1.15));poly(g,[[x+w,y],[x+w+12,y-10],[x+w+12,y+h+23],[x+w,y+h+34]],shade(color,.83));for(let z=0;z<3;z++)for(let q=0;q<2;q++){rounded(g,x+8+z*21,y+8+q*20,13,14,1,'#5f7b80');line(g,x+14+z*21,y+8+q*20,x+14+z*21,y+22+q*20,1,'#c9c2ab')}rounded(g,x+4,y+h+9,w-8,6,1,shade(color,.8))}
+ // A neighborhood of individual facades, not a row of identical towers.
+ const facades=[[-26,66,101,94,'#b8a89a','terrace'],[76,57,86,105,'#d8bf9b','cafe'],[165,83,66,79,'#92a9a2','studio'],[235,38,105,124,'#b2a9ab','loft'],[344,65,86,97,'#c6b29e','shop'],[433,83,64,79,'#98aab3','loft'],[500,49,106,113,'#bba999','terrace'],[610,69,94,93,'#c8bfa5','cafe'],[709,44,85,118,'#a5aaa9','studio'],[797,78,72,84,'#b9b09e','shop']];
+ for(const [x,y,w,h,col,type] of facades){
+  const side=13,roof=9;poly(g,[[x,y],[x+side,y-roof],[x+w+side,y-roof],[x+w,y]],shade(col,1.13));poly(g,[[x+w,y],[x+w+side,y-roof],[x+w+side,y+h-roof],[x+w,y+h]],shade(col,.76));
+  const light=g.createLinearGradient(x,y,x+w,y+h);light.addColorStop(0,shade(col,1.06));light.addColorStop(1,shade(col,.85));g.fillStyle=light;g.fillRect(x,y,w,h);
+  rectTrim(x,y,w,4,shade(col,.85));rectTrim(x,y+5,w,2,shade(col,1.15));
+  const floors=Math.floor((h-28)/24),cols=Math.max(2,Math.floor(w/23)),dx=(w-12)/cols;
+  for(let row=0;row<floors;row++)for(let j=0;j<cols;j++){
+   const xx=x+6+j*dx,yy=y+11+row*24;rounded(g,xx,yy,dx-5,17,type==='terrace'?3:1,'#596e79');rounded(g,xx+1,yy+1,dx-7,14,(type==='terrace'?2:1),((j+row)%4===0?'#d6bd89':'#849eaa'));
+   line(g,xx+(dx-5)/2,yy+1,xx+(dx-5)/2,yy+15,1,'#d3c8b4');line(g,xx,yy+17,xx+dx-5,yy+17,2,shade(col,.72));
+   if(type==='terrace'||(type==='loft'&&row%2===0)){rectTrim(xx-1,yy+17,dx-3,3,shade(col,.73));for(let k=0;k<3;k++)line(g,xx+2+k*4,yy+11,xx+2+k*4,yy+17,.8,'#5a686a')}
+  }
+  rectTrim(x,y+h-25,w,25,shade(col,.76));
+  if(type==='cafe'||type==='shop'){for(let j=0;j<cols;j++){rounded(g,x+6+j*dx,y+h-21,dx-5,16,1,'#637a80');line(g,x+7+j*dx,y+h-8,x+dx-1+j*dx,y+h-19,1,'#e0d1b644')}
+   for(let j=0;j<8;j++)poly(g,[[x+2+j*(w-4)/8,y+h-27],[x+2+(j+1)*(w-4)/8,y+h-27],[x+(j+1)*w/8,y+h-20],[x+j*w/8,y+h-20]],j%2?'#b88482':'#eddfbc');
+   g.font='700 6px system-ui';g.textAlign='center';g.fillStyle='#f1e6d1';g.fillText(type==='cafe'?'COFFEE':'STUDIO',x+w/2,y+h-31);
+  }else{rounded(g,x+w/2-8,y+h-22,16,22,3,'#4f6671');for(let j=0;j<2;j++)rounded(g,x+5+j*(w-16),y+h-19,7,12,1,'#8d9b9b')}
+  if(type==='terrace'){rectTrim(x+10,y-6,w-20,4,'#80938a');for(let j=0;j<4;j++){ellipse(g,x+18+j*(w-30)/3,y-8,6,5,'#65856c')}}
+ }
+ function rectTrim(x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}
+ // A connected streetscape under the raised playable terrace.
+ const road=g.createLinearGradient(0,157,0,H);road.addColorStop(0,'#879e97');road.addColorStop(1,'#3e605c');g.fillStyle=road;g.fillRect(0,158,W,H-158);
+ poly(g,[[0,175],[W,175],[W,212],[0,212]],'#778785');
+ line(g,0,178,W,178,3,'#c1bbaa');line(g,0,212,W,212,3,'#a9ac9a');
+ for(let x=0;x<W;x+=44)line(g,x,194,x+19,194,1.5,'#e4d9bd88');
+ for(let x=0;x<W;x+=35)line(g,x,214,x+9,222,1,'#c5c9b34d');
+
  const haze=g.createLinearGradient(0,82,0,158);haze.addColorStop(0,'#e9e0c500');haze.addColorStop(1,'#96aca6a0');g.fillStyle=haze;g.fillRect(0,82,W,76);
  }
  const shadow=g.createRadialGradient(OX,340,80,OX,340,430);shadow.addColorStop(0,'#0f1e2b8a');shadow.addColorStop(1,'#0f1e2b00');g.fillStyle=shadow;g.fillRect(0,0,W,H);
- const base=outdoors?'#7f9887':club?'#635c75':'#ac9984';box(g,0,0,10,10,28,shade(base,.8),-28);
+ const base=outdoors?'#9ca68e':club?'#635c75':'#ac9984';
+ if(outdoors){const shadow=g.createRadialGradient(OX,353,70,OX,353,380);shadow.addColorStop(0,'#142d2860');shadow.addColorStop(1,'#142d2800');g.fillStyle=shadow;g.fillRect(0,160,W,H-160)}
+ box(g,0,0,10,10,28,shade(base,.8),-28);
+ if(outdoors){for(let i=0;i<10;i++){const a=point(i,10,-8),b=point(i+1,10,-8),q=point(10,i,-8),r=point(10,i+1,-8);line(g,...a,...b,2,'#c8bba0');line(g,...q,...r,2,'#b7b398');line(g,...point(i,10,-12),...point(i,10,-26),1,'#283c3b55');line(g,...point(10,i,-12),...point(10,i,-26),1,'#283c3b55')}}
  for(let y=0;y<10;y++)for(let x=0;x<10;x++){
   const path=outdoors&&(x===4||x===5||y===4||y===5);
-  let tile=outdoors?(path?['#c8c6b2','#bec1b0','#d0cdb9'][(x+y)%3]:['#91aa86','#89a480','#96b08a'][(x*7+y*3)%3]):club?(x>2&&x<8&&y>2&&y<8?((x+y+Math.floor(t/2000))%2?'#81739f':'#746d94'):'#59566b'):['#c9b59e','#bea88f','#ccb89f'][(x+y*3)%3];
+  let tile=outdoors?(path?['#d9cdb8','#cbbfae','#e0d4be'][(x+y)%3]:['#93ad80','#8ba77b','#9db589'][(x*7+y*3)%3]):club?(x>2&&x<8&&y>2&&y<8?((x+y+Math.floor(t/2000))%2?'#81739f':'#746d94'):'#59566b'):['#c9b59e','#bea88f','#ccb89f'][(x+y*3)%3];
   if(kind==='home'&&style.floor){const color=['#c9b59e','#e1d8c6','#62636a','#91aa95','#b4a4c9','#bb8d76'][style.floor]||'#c9b59e';tile=shade(color,[1,.94,1.04][(x+y*3)%3])}
  const corners=[point(x,y),point(x+1,y),point(x+1,y+1),point(x,y+1)];
   poly(g,corners,tile,shade(tile,.9));
   if(path){line(g,...point(x+.5,y),...point(x+.5,y+1),.65,'#979e9155');line(g,...point(x,y+.5),...point(x+1,y+.5),.65,'#979e9155')}
-  else if(outdoors){for(let k=0;k<3;k++){const[a,b]=point(x+.15+((k*17+x*3)%7)/10,y+.15+((k*3+y*2)%7)/10);line(g,a,b,a-1,b-3,1,'#597d5a55')}}
+  else if(outdoors){for(let k=0;k<5;k++){const[a,b]=point(x+.15+((k*17+x*3)%7)/10,y+.15+((k*3+y*2)%7)/10);line(g,a,b,a-1,b-3,1,'#597d5a55');if((x*13+y*7+k)%11===0){ellipse(g,a,b-1,1.8,1.5,'#e3c8a0');ellipse(g,a+1,b-2,1.2,1.1,'#f7e8c5')}}}
   else if(!club){for(let k=1;k<4;k++)line(g,...point(x+k*.25,y+.05),...point(x+k*.25,y+.95),.5,'#977d6355')}
  }
  materialGrain(g,kind);
