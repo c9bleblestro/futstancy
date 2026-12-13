@@ -1,5 +1,13 @@
 name: World browser validation
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'activity/**'
+      - 'src/activity-*.ts'
+      - 'src/world-*.ts'
+      - 'scripts/world-browser-smoke.mjs'
+      - '.github/workflows/world-browser.yml'
   pull_request:
     paths:
       - 'activity/**'
