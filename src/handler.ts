@@ -3,7 +3,7 @@ import { handleRpcStudio } from './rpc-studio.ts';
 import { getPlayer, PLAYERS } from './catalog.ts';
 import {squadPanel,squadCandidates,squadDetail} from './squad-ui.ts';
 import {profilePanel} from './profile-ui.ts';
-import { COMMAND_ROOT } from './commands.ts';
+import { COMMAND_ROOT, COMMANDS } from './commands.ts';
 import {handleAdminSync,isAdminSyncName} from './admin-sync.ts';
 import { SLOT_POSITION, timeRemaining, teamStrength } from './game.ts';
 import { account, start, claim, daily, collectionPage, ALBUM_PAGE_SIZE, lineup, lineupPlayers, autoLineup, setSlot, createChallenge, resolveChallenge, openPack, marketPage, listCard, buyCard, cancelListing, leaderboard } from './storage.ts';
@@ -385,6 +385,7 @@ async function dispatchInteraction(i: Interaction, env: Env): Promise<object> {
   if (!i.guild_id) return message('Use o Futstancy em um servidor do Discord.', true);
   const opt = i.data.options?.[0];
   const action = opt?.name ?? 'ajuda';
+  if (!COMMANDS[0].options.some(command => command.name === action)) return message('Comando não reconhecido.', true);
   const args = opt?.options ?? [];
 
   if (action === 'ajuda') return card('⚽ FUTSTANCY — Guia do treinador', help, PURPLE, false);

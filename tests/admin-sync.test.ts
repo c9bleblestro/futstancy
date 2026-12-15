@@ -84,6 +84,13 @@ test('sincronizar registra slash comandos em uma única chamada, sem publicar lo
   assert.match(called[0].url,/\/applications\/1514849502018928793\/commands$/);
   assert.equal(called[0].body[0].name,'fut');
   assert.equal(called[0].body[1].name,'sincronizar');
+  // Bulk overwrite sends only the supported registrations, not obsolete commands.
+  assert.deepEqual(called[0].body,COMMANDS);
+  assert.deepEqual(called[0].body.map((c:any)=>c.name),['fut','sincronizar','parar_sincronizacao','os','rpc']);
+  assert.deepEqual(called[0].body[0].options.map((c:any)=>c.name),[
+    'os','ajuda','iniciar','obter','daily','pacote','colecao','artes','time','auto',
+    'escalar','desafiar','perfil','ranking','mercado','vender','comprar','cancelar',
+  ]);
   assert.equal(b.settings.get('commands_version'),COMMAND_VERSION);
   assert.ok(b.settings.has('admin_commands_sync_last_ms'));
   assert.ok(!stringify(response).includes('@everyone'));
@@ -101,5 +108,17 @@ test('parar sincronizacao informa que não há trabalho contínuo, sem apagar da
   assert.equal(b.queries.length,0);
   const missing=await handleAdminSync(session('sincronizar'),{DB:b.DB,DISCORD_PUBLIC_KEY:'key'} as Env) as any;
   assert.match(stringify(missing),/Configure DISCORD_APPLICATION_ID/);
+  assert.equal(b.queries.length,0);
+});
+
+test('comandos Sound obsoletos não são executados nem consultam o banco',async()=>{
+  const b=db();
+  for(const name of ['sound','fm','wk','lastfm','listen','scrobble','spotify']){
+    for(const interaction of [session(name),{...session('fut'),data:{name:'fut',options:[{type:1,name}]}}]){
+      const response=await handleInteraction(interaction,env(b.DB)) as any;
+      assert.equal(isPrivate(response),true);
+      assert.match(stringify(response),/Comando não reconhecido/);
+    }
+  }
   assert.equal(b.queries.length,0);
 });

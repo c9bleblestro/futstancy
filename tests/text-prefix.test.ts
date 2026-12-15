@@ -141,3 +141,9 @@ test('comando inválido é silencioso e argumentos ausentes retornam orientaçã
 });
 
 test('OS abre também pelo prefixo S',()=>{assert.deepEqual(parseTextPrefix('Sos'),{name:'os',options:[]});});
+
+test('prefixo ignora nomes obsoletos relacionados ao Sound',()=>{
+  for(const name of ['sound','fm','wk','lastfm','listen','scrobble','spotify']){
+    for(const prefix of ['s','S '])assert.equal(parseTextPrefix(prefix+name),null);
+  }
+});
